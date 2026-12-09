@@ -7,11 +7,15 @@ Built for the BuildGood Ramadan Global Buildathon (7–13 December 2026), Produc
 ## What it does
 
 - **A season, not a month.** Rajab → Shaʿban → Ramadan → Shawwal, with a countdown and the Hijri date.
-- **Habits that grow.** Quran might be 2 pages a day in Rajab, 5 in Shaʿban, a juz in Ramadan, then 4 you can keep. Every habit has a *small version* for hard days, and an optional niyyah.
-- **Cut back gradually.** Social media, caffeine, phone in bed — less each stage, so Ramadan isn't a shock.
-- **Morning focus, night reflection.** Open it and see today's focus and last night's note to yourself. At night: what worked, what got in the way, one thing to do differently tomorrow.
-- **Get ready.** Make-up fasts with a pace to finish before Ramadan, people to make peace with, a dua list, your intention, a plan for your Ramadan day, and a preparation checklist.
-- **Journey.** Your consistency and your notes, kept as a private record.
+- **Your life areas.** Deen, health, family, work, money, community — rename, reorder, add or delete any of them.
+- **Habits that grow.** Quran might be 2 pages a day in Rajab, 5 in Shaʿban, a juz in Ramadan, then 4 you can keep. Daily, on certain days (like Mondays and Thursdays), or a number of times a week. Every habit has a *small version* for hard days and an optional niyyah. Leave a stage empty to rest a habit then (taraweeh only in Ramadan).
+- **Cut back gradually.** Social media, caffeine, phone in bed — a smaller limit each stage.
+- **Start, pause, stop.** Keep a habit ready for later, start it on 1 Ramadan, pause or stop it — its history is never lost.
+- **Dashboard.** Today, Week, Hijri month and Season views. Morning: today's focus and last night's note to yourself. Night: what worked, what got in the way, one thing to do differently tomorrow.
+- **Prepare.** A get-ready checklist (suggestions you can edit), make-up fasts paced to finish before Ramadan, people to make peace with, a dua list, your intention and a plan for your Ramadan day.
+- **Measure.** Numbers that matter to you, like Quran memorized or charity given, with charts.
+- **Recaps that write themselves.** Week, month, each ten nights of Ramadan, the season, and year over year: did you prepare, did you give Ramadan your best, and did you keep it?
+- **Sample journey.** Made-up data for two seasons, so anyone can see the whole idea in a minute.
 
 ## Private by design
 
