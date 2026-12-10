@@ -154,9 +154,9 @@ function pageHead(title, sub) {
 
 // ---------- setup ----------
 
-const STEPS = 5;
+let STEPS = 5;
 function stepBar() {
-  return `<div class="stepbar steps-${STEPS}">${Array.from({ length: STEPS }, (_, i) => `<i class="${i <= ui.step ? 'on' : ''}"></i>`).join('')}</div>
+  return `<div class="stepbar">${Array.from({ length: STEPS }, (_, i) => `<i class="${i <= ui.step ? 'on' : ''}"></i>`).join('')}</div>
     <p class="muted step-of">Step ${ui.step + 1} of ${STEPS}</p>`;
 }
 function setupFooter(label, action, { disabled = false, secondary = ['Back', 'setupBack'], gold = false } = {}) {
@@ -170,17 +170,19 @@ function setupFooter(label, action, { disabled = false, secondary = ['Back', 'se
 function newSetupDraft() {
   return {
     areas: defaultAreas().map((a) => ({ ...a, on: false })),
-    picks: new Set(), own: [], extras: new Set(),
-    owed: 0, cuts: new Set(), cutOwn: [], preps: new Set(), prepOwn: [], meas: new Set(), measOwn: [],
+    focus: [], ideas: new Set(), extras: new Set(),
+    owed: 0, cuts: new Set(), cutOwn: [], preps: new Set(), prepOwn: [], meas: new Set(), measOwn: [], otherOwn: [],
   };
 }
 const chosenAreas = () => ui.s.areas.filter((a) => a.on);
 const chosenKeys = () => new Set(chosenAreas().map((a) => a.key).filter(Boolean));
-const focusCount = () => ui.s.picks.size + ui.s.own.length;
 
 function viewSetup() {
   if (!ui.s) ui.s = newSetupDraft();
-  const steps = [setupWelcome, setupAreas, setupFocus, setupExtras, setupIntention];
+  // One focus page for each life area the person chose.
+  const steps = [setupWelcome, setupAreas, ...chosenAreas().map((a) => () => setupFocus(a)), setupExtras, setupIntention];
+  STEPS = steps.length;
+  ui.step = Math.min(ui.step, steps.length - 1);
   return steps[ui.step]();
 }
 
@@ -218,23 +220,22 @@ function setupAreas() {
     ${setupFooter('Continue', 'setupNext', { disabled: n === 0 })}</main>`;
 }
 
-function setupFocus() {
-  const n = focusCount();
-  const note = n === 0 ? 'Choose at least one.' : n <= 3 ? `${n} chosen. A few done well beats many dropped.`
-    : n <= 5 ? `${n} chosen. That’s plenty to begin with.` : `${n} chosen. That’s a lot. You can add more later.`;
+function setupFocus(area) {
+  const mine = ui.s.focus.filter((x) => x.areaId === area.id);
+  const ideas = TEMPLATES.filter((t) => t.area === area.key && !mine.some((x) => x.tpl === t.id));
+  const open = ui.s.ideas.has(area.id);
+  const note = mine.length <= 2 ? 'A few done well beats many dropped.' : 'That’s plenty to begin with. You can add more later.';
   return `<main class="setup">${stepBar()}
+    <div class="label group">${esc(area.name)}</div>
     <h1 class="setup-title">What do you want to focus on?</h1>
-    <p class="muted">Pick one or two in each area, or write your own. Each one starts small and grows towards Ramadan.</p>
-    ${chosenAreas().map((a) => {
-      const items = TEMPLATES.filter((t) => t.area === a.key);
-      return `<div class="label group">${esc(a.name)}</div>
-        ${items.map((t) => `<button class="check-row" data-action="sPick" data-id="${t.id}" ${pressed(ui.s.picks.has(t.id))}>
-          <span><b>${esc(t.title)}</b><small>${esc(t.levels.rajab)} → ${esc(t.levels.ramadan || 'rests in Ramadan')}</small></span><span class="box"></span></button>`).join('')}
-        ${ownChips(ui.s.own.filter((x) => x.areaId === a.id), 'sOwnRemove')}
-        ${ownForm('sFocus', items.length ? '+ Something else' : '+ What do you want to do?', a.id)}`;
-    }).join('')}
-    <p class="muted note">${note}</p>
-    ${setupFooter('Continue', 'setupNext', { disabled: n === 0 })}</main>`;
+    <p class="muted">Write it in your own words. Each one starts small and grows towards Ramadan.</p>
+    <form class="add-line" data-form="sFocus" data-area="${area.id}"><input class="input" name="text" placeholder="Type it here, then tap Add" autocomplete="off" aria-label="What do you want to focus on in ${esc(area.name)}"><button class="btn">Add</button></form>
+    ${mine.length ? `<div class="focus-list">${mine.map((x) => `<div class="row"><b>${esc(x.text)}</b>
+      <button class="btn--text x" data-action="sFocusRemove" data-id="${x.id}" aria-label="Remove ${esc(x.text)}">×</button></div>`).join('')}</div>
+      <p class="muted note">${note}</p>` : ''}
+    ${ideas.length ? `<button class="btn--text ideas-toggle" data-action="sIdeas" data-id="${area.id}" aria-expanded="${open}">${open ? 'Hide ideas' : 'Need ideas?'}</button>
+      ${open ? `<p class="muted fine">Tap one to add it.</p><div class="chips">${ideas.map((t) => `<button class="chip" data-action="sIdea" data-id="${t.id}" data-area="${area.id}">+ ${esc(t.title)}</button>`).join('')}</div>` : ''}` : ''}
+    ${setupFooter('Continue', 'setupNext', { disabled: !mine.length })}</main>`;
 }
 
 function suggestFor(list, keyOf) {
@@ -265,6 +266,8 @@ function setupExtras() {
       ${row('measure', 'Track a number', 'Like pages memorized or charity given, to see it move.')}
       ${x.has('measure') ? `<div class="extra-panel">${chips(suggestFor(MEASURE_SUGGESTIONS, (t) => t.area), ui.s.meas, 'sMeas', (t) => t.name, (t) => t.name)}
         ${ownChips(ui.s.measOwn, 'sMeasRemove')}${ownForm('sMeas', '+ Something else')}</div>` : ''}
+      ${row('other', 'Something else', 'Write your own. It goes on your getting-ready list.')}
+      ${x.has('other') ? `<div class="extra-panel">${ownChips(ui.s.otherOwn, 'sOtherRemove')}${ownForm('sOther', 'Type it here, then tap Add')}</div>` : ''}
     </div>
     ${setupFooter('Continue', 'setupNext', { secondary: x.size ? ['Back', 'setupBack'] : ['Skip for now', 'setupNext'] })}</main>`;
 }
@@ -942,8 +945,14 @@ const actions = {
   setupNext() { ui.step++; rerender(true); },
   setupBack() { ui.step = Math.max(0, ui.step - 1); rerender(true); },
   sArea(el) { const a = findBy(ui.s.areas, el.dataset.id); a.on = !a.on; rerender(); },
-  sPick(el) { toggleIn(ui.s.picks, el.dataset.id); rerender(); },
-  sOwnRemove(el) { ui.s.own = ui.s.own.filter((x) => x.id !== el.dataset.id); rerender(); },
+  sFocusRemove(el) { ui.s.focus = ui.s.focus.filter((x) => x.id !== el.dataset.id); rerender(); },
+  sIdeas(el) { toggleIn(ui.s.ideas, el.dataset.id); rerender(); },
+  sIdea(el) {
+    const t = TEMPLATES.find((x) => x.id === el.dataset.id);
+    ui.s.focus.push({ id: uid(), text: t.title, areaId: el.dataset.area, tpl: t.id });
+    rerender();
+  },
+  sOtherRemove(el) { ui.s.otherOwn = ui.s.otherOwn.filter((x) => x.id !== el.dataset.id); rerender(); },
   sExtra(el) { toggleIn(ui.s.extras, el.dataset.k); rerender(); },
   sOwed(el) { ui.s.owed = Math.max(0, Math.min(60, ui.s.owed + Number(el.dataset.d))); rerender(); },
   sCut(el) { toggleIn(ui.s.cuts, el.dataset.id); rerender(); },
@@ -964,17 +973,21 @@ const actions = {
     const cuts = d.extras.has('cut');
     state.areas = areas;
     state.habits = [
-      ...TEMPLATES.filter((t) => d.picks.has(t.id)).map((t) => habitFrom(t, areas, { from })),
-      ...d.own.map((x) => habit(x.text, x.areaId, 'build', { rajab: 'Every day', shaban: 'Every day', ramadan: 'Every day', keep: 'Every day' })),
+      ...d.focus.filter((x) => areas.some((a) => a.id === x.areaId)).map((x) => {
+        const t = TEMPLATES.find((tp) => tp.id === x.tpl);
+        if (!t) return habit(x.text, x.areaId, 'build', { rajab: 'Every day', shaban: 'Every day', ramadan: 'Every day', keep: 'Every day' });
+        return { ...habitFrom(t, areas, { from }), areaId: x.areaId };
+      }),
       ...(cuts ? CUTBACKS.filter((t) => d.cuts.has(t.id)).map((t) => habitFrom(t, areas, { from })) : []),
       ...(cuts ? d.cutOwn.map((x) => habit(x.text, areas[0].id, 'drop', { rajab: 'Less than usual', shaban: 'Even less', ramadan: 'None', keep: 'Keep it low' })) : []),
     ];
     state.focusId = state.habits[0]?.id || null;
     state.fasts = { owed: d.extras.has('fasts') ? d.owed : 0, made: [] };
-    state.tasks = d.extras.has('prep') ? [
-      ...prepTasksFor(areas, today(), off(), PREP_TASKS.filter((t) => d.preps.has(t.id))),
-      ...d.prepOwn.map((x) => ({ id: uid(), areaId: areas[0].id, text: x.text, suggested: false, done: false, doneAt: null, due: dueFromChoice('before') })),
-    ] : [];
+    const ownTask = (x) => ({ id: uid(), areaId: areas[0].id, text: x.text, suggested: false, done: false, doneAt: null, due: dueFromChoice('before') });
+    state.tasks = [
+      ...(d.extras.has('prep') ? [...prepTasksFor(areas, today(), off(), PREP_TASKS.filter((t) => d.preps.has(t.id))), ...d.prepOwn.map(ownTask)] : []),
+      ...(d.extras.has('other') ? d.otherOwn.map(ownTask) : []),
+    ];
     state.measures = d.extras.has('measure') ? [
       ...MEASURE_SUGGESTIONS.filter((m) => d.meas.has(m.name)).map((m) => ({ id: uid(), name: m.name, unit: m.unit, direction: m.direction, areaId: areaFor(m.area), status: 'active', entries: [] })),
       ...d.measOwn.map((x) => ({ id: uid(), name: x.text, unit: '', direction: 'up', areaId: areas[0].id, status: 'active', entries: [] })),
@@ -1140,7 +1153,12 @@ function dueFromChoice(choice, date) {
 const own = (text) => ({ id: uid(), text });
 const forms = {
   sArea(fd) { ui.s.areas.push({ ...own(''), key: null, name: fd.text, on: true }); },
-  sFocus(fd, form) { ui.s.own.push({ ...own(fd.text), areaId: form.dataset.area }); },
+  sFocus(fd, form) {
+    // If they type the name of a suggestion, keep its growth levels.
+    const t = TEMPLATES.find((x) => x.title.toLowerCase() === fd.text.toLowerCase());
+    ui.s.focus.push({ ...own(fd.text), areaId: form.dataset.area, tpl: t?.id || null });
+  },
+  sOther(fd) { ui.s.otherOwn.push(own(fd.text)); },
   sCut(fd) { ui.s.cutOwn.push(own(fd.text)); },
   sPrep(fd) { ui.s.prepOwn.push(own(fd.text)); },
   sMeas(fd) { ui.s.measOwn.push(own(fd.text)); },

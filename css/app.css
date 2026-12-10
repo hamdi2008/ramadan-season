@@ -303,3 +303,6 @@ body:has(.setup.dark) { background: #16233b; }
 .btn--danger-fill { background: var(--overdue); border-color: var(--overdue); color: #fff; }
 .erase-confirm { margin-top: var(--s4); padding: var(--s4); border: 1px solid var(--overdue); border-radius: var(--r-card); display: flex; flex-direction: column; gap: var(--s2); }
 .erase-confirm p { font-size: 14px; color: var(--muted); }
+.focus-list { margin-top: var(--s2); border-top: 1px solid var(--line); }
+.focus-list .row { align-items: center; }
+.ideas-toggle { align-self: flex-start; margin-top: var(--s3); color: var(--muted); text-decoration: underline; text-underline-offset: 3px; padding: 0; }
