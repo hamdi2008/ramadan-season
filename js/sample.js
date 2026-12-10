@@ -93,7 +93,7 @@ export function buildSample() {
       if (iso === SAMPLE_DATE && rand() < 0.5) continue; // today isn't finished yet
       const r = rand();
       if (r < p * weekly) marks[h.id] = rand() < 0.25 ? 'small' : 'full';
-      else if (h.freq.type !== 'weekly' && r < p * weekly + 0.15) marks[h.id] = 'none';
+      else if (h.freq.type !== 'weekly' && r < p * weekly + 0.15) marks[h.id] = 'not';
     }
     const entry = { habits: marks };
     const reflectRate = sy === 1448 ? 0.45 : hijri(d, 0).m === 9 ? 0.3 : 0.08;
