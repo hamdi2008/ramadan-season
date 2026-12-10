@@ -839,7 +839,10 @@ function viewSettings() {
       <div class="row-actions"><button class="btn" data-action="export">Back up</button>
         <label class="btn file-btn">Restore<input type="file" accept="application/json" data-change="import" hidden></label></div>
       <button class="row link-row" data-action="${demo ? 'exitSample' : 'enterSample'}"><span><b>${demo ? 'Exit the sample journey' : 'Sample journey'}</b><br><small class="muted">Two seasons of made-up data, to see the whole idea.</small></span><span class="muted">›</span></button>
-      ${demo ? '' : `<button class="btn--text btn--danger erase" data-action="erase">${ui.armed === 'erase' ? 'Tap again to erase everything' : 'Erase everything'}</button>`}
+      ${demo ? '<p class="muted fine">The sample journey isn’t saved. Exit it to get back to your own season.</p>' : ui.armed === 'erase'
+        ? `<div class="erase-confirm"><b>Erase everything?</b><p>This deletes all your data on this phone and starts setup again. It can’t be undone, so back up first if you want to keep it.</p>
+          <div class="row-actions"><button class="btn btn--danger-fill" data-action="erase">Yes, erase everything</button><button class="btn" data-action="eraseCancel">Cancel</button></div></div>`
+        : '<button class="btn btn--danger-line erase" data-action="erase">Erase everything and start again</button>'}
     </section>`;
 }
 
@@ -1114,8 +1117,9 @@ const actions = {
     a.click();
     URL.revokeObjectURL(a.href);
   },
+  eraseCancel() { ui.armed = null; rerender(); },
   erase() {
-    if (ui.armed !== 'erase') { ui.armed = 'erase'; rerender(); return; }
+    if (ui.armed !== 'erase') { ui.armed = 'erase'; rerender(); root.querySelector('.erase-confirm')?.scrollIntoView({ block: 'center' }); return; }
     localStorage.removeItem(KEY);
     state = load();
     Object.assign(ui, { tab: 'today', period: 'today', shift: 0, step: 0, s: null, armed: null });
