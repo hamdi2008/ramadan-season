@@ -2,7 +2,7 @@
 // Two seasons of data: last year (1447), where most habits faded after Eid, and this year (1448),
 // viewed on 26 Ramadan. Nothing here belongs to a real person.
 import { TEMPLATES, CUTBACKS } from './data.js';
-import { freshState, habitFrom, prepTasksFor, dueOn, uid } from './model.js';
+import { freshState, defaultAreas, habitFrom, prepTasksFor, dueOn, uid } from './model.js';
 import { toISO, fromISO, addDays, stageOf, hijri } from './hijri.js';
 
 export const SAMPLE_DATE = '2027-03-05'; // 26 Ramadan 1448
@@ -60,6 +60,7 @@ export function buildSample() {
   const rand = rng(1447);
   const today = fromISO(SAMPLE_DATE);
   const s = freshState(today);
+  s.areas = defaultAreas();
   const tpl = (id) => [...TEMPLATES, ...CUTBACKS].find((t) => t.id === id);
   const lastRajab = '2025-12-21';
   const thisRajab = '2026-12-10';
@@ -155,7 +156,6 @@ export function buildSample() {
   s.plan = { suhoor: 'Wake at 4:45, eat, pray Fajr', sleep: 'Nap after Dhuhr, sleep after taraweeh', work: 'Start at 8, leave at 4. Off for the last ten',
     iftar: 'Simple meals, cooked on the weekend', quran: 'After Fajr and after Asr', night: 'Taraweeh at the masjid' };
   s.season = { title: 'Ramadan 1448', note: 'Start small, keep what I build.' };
-  s.starting = 'steady';
   s.setupDone = true;
   s.createdAt = lastRajab;
   return s;

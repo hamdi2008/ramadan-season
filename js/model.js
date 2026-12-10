@@ -4,19 +4,21 @@ import { toISO, fromISO, addDays, mondayOf, seasonRange, seasonYearOf, stageOf }
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
 
-export function freshState(todayDate) {
-  const areas = DEFAULT_AREAS.map((a) => ({ id: uid(), key: a.key, name: a.name }));
+export const makeArea = (key, name) => ({ id: uid(), key, name });
+export const defaultAreas = () => DEFAULT_AREAS.map((a) => makeArea(a.key, a.name));
+
+// A new person starts with nothing chosen: setup asks for everything.
+export function freshState() {
   return {
     v: 2,
     setupDone: false,
     createdAt: null,
-    starting: null,
     season: { title: '', note: '' },
-    areas,
+    areas: [],
     habits: [],
     focusId: null,
     log: {},
-    tasks: prepTasksFor(areas, todayDate, 0),
+    tasks: [],
     measures: [],
     memories: [],
     fasts: { owed: 0, made: [] },
@@ -28,10 +30,10 @@ export function freshState(todayDate) {
   };
 }
 
-export function prepTasksFor(areas, todayDate, offset) {
+export function prepTasksFor(areas, todayDate, offset, list = PREP_TASKS) {
   const r = seasonRange(seasonYearOf(todayDate, offset), offset);
   const areaId = (key) => areas.find((a) => a.key === key)?.id || areas[0]?.id;
-  return PREP_TASKS.map((t) => ({
+  return list.map((t) => ({
     id: uid(), areaId: areaId(t.area), text: t.text, suggested: true, done: false, doneAt: null,
     due: toISO(addDays(t.when === 'rajab' ? r.shaban : r.ramadan, -1)),
   }));

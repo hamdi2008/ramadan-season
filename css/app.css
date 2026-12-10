@@ -165,7 +165,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 body:has(.setup.dark) { background: #16233b; }
 .setup.dark > * { max-width: 440px; width: 100%; margin-left: auto; margin-right: auto; }
 .setup .soft { color: rgba(246, 242, 234, .75); }
-.stepbar { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.stepbar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
 .stepbar i { height: 4px; border-radius: 2px; background: var(--line); }
 .stepbar i.on { background: var(--ink); }
 .setup.dark .stepbar i { background: rgba(246, 242, 234, .2); }
@@ -288,3 +288,11 @@ body:has(.setup.dark) { background: #16233b; }
 @media (min-width: 560px) {
   .tabs { max-width: 480px; margin: 0 auto; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 }
+
+/* Setup: choosing areas, focus and extras */
+.check-list { display: flex; flex-direction: column; }
+.setup .add-line { margin-top: var(--s2); }
+.chips.own { margin-top: var(--s2); }
+.extra-panel { padding: var(--s3) 0 var(--s4); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--s2); }
+.extra-panel .chip { height: auto; min-height: 36px; padding: 8px 14px; text-align: left; line-height: 1.3; }
+.extra-panel .inline-stepper { margin: 0; }

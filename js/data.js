@@ -86,14 +86,6 @@ export const CUTBACKS = [
     levels: { rajab: 'Once a day at most', shaban: 'A few times a week', ramadan: 'Not at iftar', keep: 'A few times a week' } },
 ];
 
-export const STARTING = [
-  { id: 'new', title: 'I’m new, or coming back', sub: 'Start gently with the basics.',
-    picks: ['salah', 'quran', 'dua'], gentle: true },
-  { id: 'steady', title: 'I want to stay consistent', sub: 'I do well in Ramadan, then lose it by Eid.',
-    picks: ['quran', 'adhkar', 'qiyam'] },
-  { id: 'more', title: 'I’m ready for more', sub: 'I want this Ramadan to be my best one.',
-    picks: ['quran', 'qiyam', 'sadaqah'] },
-];
 
 // One-off preparation tasks. `when`: 'rajab' is due by the end of Rajab, 'shaban' by the day before Ramadan.
 export const PREP_TASKS = [

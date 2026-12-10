@@ -1,10 +1,10 @@
-import { TEMPLATES, CUTBACKS, STARTING, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js';
+import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js';
 import {
   STAGES, season, seasonRange, seasonYearOf, monthRange,
   toISO, fromISO, addDays, daysBetween, mondayOf, formatDay, shortDay,
 } from './hijri.js';
 import {
-  freshState, habitFrom, uid, dueOn, levelFor, isDone, markOf, weekCount, freqLabel, autoStart, setStatus,
+  freshState, defaultAreas, habitFrom, prepTasksFor, uid, dueOn, levelFor, isDone, markOf, weekCount, freqLabel, autoStart, setStatus,
   habitStats, periodStats, sortedEntries, measureChange, formatValue,
 } from './model.js';
 import { buildSample, SAMPLE_DATE } from './sample.js';
@@ -47,7 +47,7 @@ if (autoStart(state, today())) save();
 
 const ui = {
   tab: 'today', period: 'today', shift: 0, recap: 'week', rshift: 0,
-  step: 0, pick: new Set(), cut: new Set(), edit: null, draft: null, armed: null, mMenu: null, planEdit: false,
+  step: 0, s: null, edit: null, draft: null, armed: null, mMenu: null, planEdit: false,
 };
 const off = () => Number(state.settings.offset) || 0;
 
@@ -62,6 +62,8 @@ const findBy = (list, id) => list.find((x) => x.id === id);
 const round2 = (n) => Math.round(n * 100) / 100;
 const goodChange = (m, diff) => (m.direction === 'down' ? diff < 0 : diff > 0);
 const pressed = (b) => `aria-pressed="${b ? 'true' : 'false'}"`;
+
+const toggleIn = (set, v) => (set.has(v) ? set.delete(v) : set.add(v));
 
 function uniqueBy(list, keyFn) {
   const seen = new Set();
@@ -152,9 +154,9 @@ function pageHead(title, sub) {
 
 // ---------- setup ----------
 
-const STEPS = 6;
+const STEPS = 5;
 function stepBar() {
-  return `<div class="stepbar">${Array.from({ length: STEPS }, (_, i) => `<i class="${i <= ui.step ? 'on' : ''}"></i>`).join('')}</div>
+  return `<div class="stepbar steps-${STEPS}">${Array.from({ length: STEPS }, (_, i) => `<i class="${i <= ui.step ? 'on' : ''}"></i>`).join('')}</div>
     <p class="muted step-of">Step ${ui.step + 1} of ${STEPS}</p>`;
 }
 function setupFooter(label, action, { disabled = false, secondary = ['Back', 'setupBack'], gold = false } = {}) {
@@ -164,8 +166,21 @@ function setupFooter(label, action, { disabled = false, secondary = ['Back', 'se
   </footer>`;
 }
 
+// Setup choices are kept here until the person finishes. Nothing is chosen for them.
+function newSetupDraft() {
+  return {
+    areas: defaultAreas().map((a) => ({ ...a, on: false })),
+    picks: new Set(), own: [], extras: new Set(),
+    owed: 0, cuts: new Set(), cutOwn: [], preps: new Set(), prepOwn: [], meas: new Set(), measOwn: [],
+  };
+}
+const chosenAreas = () => ui.s.areas.filter((a) => a.on);
+const chosenKeys = () => new Set(chosenAreas().map((a) => a.key).filter(Boolean));
+const focusCount = () => ui.s.picks.size + ui.s.own.length;
+
 function viewSetup() {
-  const steps = [setupWelcome, setupStarting, setupHabits, setupCut, setupFasts, setupIntention];
+  if (!ui.s) ui.s = newSetupDraft();
+  const steps = [setupWelcome, setupAreas, setupFocus, setupExtras, setupIntention];
   return steps[ui.step]();
 }
 
@@ -175,63 +190,83 @@ function setupWelcome() {
     <p class="app-name">${APP_NAME}</p>
     <div class="welcome-body">
       <h1 class="welcome-title">Ramadan shouldn’t end at Eid.</h1>
-      <p class="welcome-line">Prepare in Rajab and Shaʿban, give Ramadan your best, and keep what you built.</p>
+      <p class="welcome-line">Prepare in Rajab and Shaʿban, give Ramadan your best, and keep what you built. You choose what matters to you.</p>
       ${seasonBar(now, true)}
-      <button class="btn btn--primary btn--paper wide" data-action="setupNext">Start preparing</button>
+      <button class="btn btn--primary btn--paper wide" data-action="setupNext">Set up my season</button>
       <button class="btn btn--text on-dark" data-action="enterSample">See a sample journey</button>
       <p class="welcome-note">Private. No account. Stays on this phone.</p>
     </div>
   </main>`;
 }
 
-function setupStarting() {
-  return `<main class="setup">${stepBar()}
-    <h1 class="setup-title">Where are you starting from?</h1>
-    <p class="muted">There’s no wrong answer. This only sets your first suggestions.</p>
-    <div class="radio-list">${STARTING.map((o) => `<button class="radio-row" data-action="setStart" data-id="${o.id}" ${pressed(state.starting === o.id)}>
-      <span class="ring"></span><span><b>${esc(o.title)}</b><small>${esc(o.sub)}</small></span></button>`).join('')}</div>
-    ${setupFooter('Continue', 'setupNext', { disabled: !state.starting })}</main>`;
+function ownChips(list, action) {
+  return list.length ? `<div class="chips own">${list.map((x) => `<button class="chip" aria-pressed="true" data-action="${action}" data-id="${x.id}" aria-label="Remove ${esc(x.text)}">${esc(x.text)} ×</button>`).join('')}</div>` : '';
+}
+function ownForm(form, placeholder, area = '') {
+  return `<form class="add-line" data-form="${form}" ${area ? `data-area="${area}"` : ''}><input class="input" name="text" placeholder="${esc(placeholder)}" autocomplete="off"><button class="btn">Add</button></form>`;
 }
 
-function setupHabits() {
-  const gentle = STARTING.find((o) => o.id === state.starting)?.gentle;
-  const n = ui.pick.size;
-  const note = n === 0 ? 'Choose at least one.' : n <= 3 ? `${n} chosen. A few done well beats many dropped.`
-    : n <= 5 ? `${n} chosen. That’s plenty to begin with.` : `${n} chosen. That’s a lot. You can add more any time.`;
+function setupAreas() {
+  const n = chosenAreas().length;
   return `<main class="setup">${stepBar()}
-    <h1 class="setup-title">What do you want to build?</h1>
-    <p class="muted">Each habit grows through the season. You can change everything later, and add your own.</p>
-    ${state.areas.map((a) => {
+    <h1 class="setup-title">Which parts of your life do you want to work on?</h1>
+    <p class="muted">Pick the ones that matter to you this Ramadan. You can add your own.</p>
+    <div class="check-list">${ui.s.areas.map((a) => `<button class="check-row" data-action="sArea" data-id="${a.id}" ${pressed(a.on)}>
+      <span><b>${esc(a.name)}</b></span><span class="box"></span></button>`).join('')}</div>
+    ${ownForm('sArea', '+ Your own, e.g. Character')}
+    <p class="muted note">${n ? `${n} chosen.` : 'Choose at least one.'}</p>
+    ${setupFooter('Continue', 'setupNext', { disabled: n === 0 })}</main>`;
+}
+
+function setupFocus() {
+  const n = focusCount();
+  const note = n === 0 ? 'Choose at least one.' : n <= 3 ? `${n} chosen. A few done well beats many dropped.`
+    : n <= 5 ? `${n} chosen. That’s plenty to begin with.` : `${n} chosen. That’s a lot. You can add more later.`;
+  return `<main class="setup">${stepBar()}
+    <h1 class="setup-title">What do you want to focus on?</h1>
+    <p class="muted">Pick one or two in each area, or write your own. Each one starts small and grows towards Ramadan.</p>
+    ${chosenAreas().map((a) => {
       const items = TEMPLATES.filter((t) => t.area === a.key);
-      if (!items.length) return '';
-      return `<div class="label group">${esc(a.name)}</div>${items.map((t) => {
-        const lv = (gentle && t.gentle) || t.levels;
-        return `<button class="check-row" data-action="togglePick" data-id="${t.id}" ${pressed(ui.pick.has(t.id))}>
-          <span><b>${esc(t.title)}</b><small>${esc(lv.rajab)} → ${esc(lv.ramadan || 'rests in Ramadan')}</small></span><span class="box"></span></button>`;
-      }).join('')}`;
+      return `<div class="label group">${esc(a.name)}</div>
+        ${items.map((t) => `<button class="check-row" data-action="sPick" data-id="${t.id}" ${pressed(ui.s.picks.has(t.id))}>
+          <span><b>${esc(t.title)}</b><small>${esc(t.levels.rajab)} → ${esc(t.levels.ramadan || 'rests in Ramadan')}</small></span><span class="box"></span></button>`).join('')}
+        ${ownChips(ui.s.own.filter((x) => x.areaId === a.id), 'sOwnRemove')}
+        ${ownForm('sFocus', items.length ? '+ Something else' : '+ What do you want to do?', a.id)}`;
     }).join('')}
     <p class="muted note">${note}</p>
     ${setupFooter('Continue', 'setupNext', { disabled: n === 0 })}</main>`;
 }
 
-function setupCut() {
-  return `<main class="setup">${stepBar()}
-    <h1 class="setup-title">Anything to cut back on?</h1>
-    <p class="muted">Ease off step by step, so Ramadan isn’t a shock. Optional.</p>
-    <div class="chips">${CUTBACKS.map((t) => `<button class="chip" data-action="toggleCut" data-id="${t.id}" ${pressed(ui.cut.has(t.id))}>${esc(t.title)}</button>`).join('')}</div>
-    ${setupFooter('Continue', 'setupNext', { secondary: [ui.cut.size ? 'Back' : 'Skip', ui.cut.size ? 'setupBack' : 'setupNext'] })}</main>`;
+function suggestFor(list, keyOf) {
+  const keys = chosenKeys();
+  const mine = list.filter((x) => keys.has(keyOf(x)));
+  return mine.length ? mine : list;
 }
 
-function setupFasts() {
+function setupExtras() {
+  const x = ui.s.extras;
+  const row = (k, title, sub) => `<button class="check-row" data-action="sExtra" data-k="${k}" ${pressed(x.has(k))}>
+    <span><b>${title}</b><small>${sub}</small></span><span class="box"></span></button>`;
+  const chips = (list, set, action, idOf, label) => `<div class="chips">${list.map((t) => `<button class="chip" data-action="${action}" data-id="${esc(idOf(t))}" ${pressed(set.has(idOf(t)))}>${esc(label(t))}</button>`).join('')}</div>`;
   return `<main class="setup">${stepBar()}
-    <h1 class="setup-title">Do you owe any fasts?</h1>
-    <p class="muted">Missed fasts from a past Ramadan are made up before the next one. We’ll pace them for you.</p>
-    <div class="big-stepper">
-      <button class="round" data-action="owed" data-d="-1" aria-label="One less">−</button>
-      <output>${state.fasts.owed}</output>
-      <button class="round" data-action="owed" data-d="1" aria-label="One more">+</button>
+    <h1 class="setup-title">Anything else to get ready?</h1>
+    <p class="muted">All optional. Pick only what helps. You can add these later too.</p>
+    <div class="check-list">
+      ${row('fasts', 'Make up missed fasts', 'Count down the fasts you owe before Ramadan.')}
+      ${x.has('fasts') ? `<div class="extra-panel"><div class="inline-stepper"><span>Fasts I owe</span>
+        <button class="round sm" data-action="sOwed" data-d="-1" aria-label="One less">−</button><output>${ui.s.owed}</output>
+        <button class="round sm" data-action="sOwed" data-d="1" aria-label="One more">+</button></div></div>` : ''}
+      ${row('cut', 'Cut back on something', 'Ease off step by step, so Ramadan isn’t a shock.')}
+      ${x.has('cut') ? `<div class="extra-panel">${chips(CUTBACKS, ui.s.cuts, 'sCut', (t) => t.id, (t) => t.title)}
+        ${ownChips(ui.s.cutOwn, 'sCutRemove')}${ownForm('sCut', '+ Something else')}</div>` : ''}
+      ${row('prep', 'A getting-ready list', 'A few things to sort out before Ramadan.')}
+      ${x.has('prep') ? `<div class="extra-panel">${chips(suggestFor(PREP_TASKS, (t) => t.area), ui.s.preps, 'sPrep', (t) => t.id, (t) => t.text)}
+        ${ownChips(ui.s.prepOwn, 'sPrepRemove')}${ownForm('sPrep', '+ Something else')}</div>` : ''}
+      ${row('measure', 'Track a number', 'Like pages memorized or charity given, to see it move.')}
+      ${x.has('measure') ? `<div class="extra-panel">${chips(suggestFor(MEASURE_SUGGESTIONS, (t) => t.area), ui.s.meas, 'sMeas', (t) => t.name, (t) => t.name)}
+        ${ownChips(ui.s.measOwn, 'sMeasRemove')}${ownForm('sMeas', '+ Something else')}</div>` : ''}
     </div>
-    ${setupFooter('Continue', 'setupNext', { secondary: ['I don’t owe any', 'noFasts'] })}</main>`;
+    ${setupFooter('Continue', 'setupNext', { secondary: x.size ? ['Back', 'setupBack'] : ['Skip for now', 'setupNext'] })}</main>`;
 }
 
 function setupIntention() {
@@ -887,7 +922,7 @@ function switchMode(toSample) {
   else localStorage.removeItem(MODE_KEY);
   state = load();
   autoStart(state, today());
-  Object.assign(ui, { tab: 'today', period: 'today', shift: 0, recap: 'week', rshift: 0, step: 0, edit: null, draft: null, armed: null, mMenu: null });
+  Object.assign(ui, { tab: 'today', period: 'today', shift: 0, recap: 'week', rshift: 0, step: 0, s: null, edit: null, draft: null, armed: null, mMenu: null });
   rerender(true);
 }
 
@@ -903,24 +938,47 @@ const actions = {
   exitSample() { switchMode(false); },
   setupNext() { ui.step++; rerender(true); },
   setupBack() { ui.step = Math.max(0, ui.step - 1); rerender(true); },
-  noFasts() { state.fasts.owed = 0; save(); ui.step++; rerender(true); },
-  setStart(el) {
-    state.starting = el.dataset.id;
-    ui.pick = new Set(STARTING.find((o) => o.id === state.starting).picks);
-    save(); rerender();
-  },
-  togglePick(el) { const id = el.dataset.id; ui.pick.has(id) ? ui.pick.delete(id) : ui.pick.add(id); rerender(); },
-  toggleCut(el) { const id = el.dataset.id; ui.cut.has(id) ? ui.cut.delete(id) : ui.cut.add(id); rerender(); },
+  sArea(el) { const a = findBy(ui.s.areas, el.dataset.id); a.on = !a.on; rerender(); },
+  sPick(el) { toggleIn(ui.s.picks, el.dataset.id); rerender(); },
+  sOwnRemove(el) { ui.s.own = ui.s.own.filter((x) => x.id !== el.dataset.id); rerender(); },
+  sExtra(el) { toggleIn(ui.s.extras, el.dataset.k); rerender(); },
+  sOwed(el) { ui.s.owed = Math.max(0, Math.min(60, ui.s.owed + Number(el.dataset.d))); rerender(); },
+  sCut(el) { toggleIn(ui.s.cuts, el.dataset.id); rerender(); },
+  sPrep(el) { toggleIn(ui.s.preps, el.dataset.id); rerender(); },
+  sMeas(el) { toggleIn(ui.s.meas, el.dataset.id); rerender(); },
+  sCutRemove(el) { ui.s.cutOwn = ui.s.cutOwn.filter((x) => x.id !== el.dataset.id); rerender(); },
+  sPrepRemove(el) { ui.s.prepOwn = ui.s.prepOwn.filter((x) => x.id !== el.dataset.id); rerender(); },
+  sMeasRemove(el) { ui.s.measOwn = ui.s.measOwn.filter((x) => x.id !== el.dataset.id); rerender(); },
   finishSetup() {
-    const gentle = STARTING.find((o) => o.id === state.starting)?.gentle;
+    const d = ui.s;
     const from = todayIso();
+    const areas = chosenAreas().map(({ id, key, name }) => ({ id, key, name }));
+    const areaFor = (key) => areas.find((a) => a.key === key)?.id || areas[0].id;
+    const habit = (title, areaId, kind, levels) => ({
+      id: uid(), tpl: null, areaId, kind, title, freq: { type: 'daily' }, levels, small: '', niyyah: '',
+      status: 'active', startOn: null, periods: [{ from, to: null }],
+    });
+    const cuts = d.extras.has('cut');
+    state.areas = areas;
     state.habits = [
-      ...TEMPLATES.filter((t) => ui.pick.has(t.id)).map((t) => habitFrom(t, state.areas, { gentle, from })),
-      ...CUTBACKS.filter((t) => ui.cut.has(t.id)).map((t) => habitFrom(t, state.areas, { from })),
+      ...TEMPLATES.filter((t) => d.picks.has(t.id)).map((t) => habitFrom(t, areas, { from })),
+      ...d.own.map((x) => habit(x.text, x.areaId, 'build', { rajab: 'Every day', shaban: 'Every day', ramadan: 'Every day', keep: 'Every day' })),
+      ...(cuts ? CUTBACKS.filter((t) => d.cuts.has(t.id)).map((t) => habitFrom(t, areas, { from })) : []),
+      ...(cuts ? d.cutOwn.map((x) => habit(x.text, areas[0].id, 'drop', { rajab: 'Less than usual', shaban: 'Even less', ramadan: 'None', keep: 'Keep it low' })) : []),
     ];
     state.focusId = state.habits[0]?.id || null;
+    state.fasts = { owed: d.extras.has('fasts') ? d.owed : 0, made: [] };
+    state.tasks = d.extras.has('prep') ? [
+      ...prepTasksFor(areas, today(), off(), PREP_TASKS.filter((t) => d.preps.has(t.id))),
+      ...d.prepOwn.map((x) => ({ id: uid(), areaId: areas[0].id, text: x.text, suggested: false, done: false, doneAt: null, due: dueFromChoice('before') })),
+    ] : [];
+    state.measures = d.extras.has('measure') ? [
+      ...MEASURE_SUGGESTIONS.filter((m) => d.meas.has(m.name)).map((m) => ({ id: uid(), name: m.name, unit: m.unit, direction: m.direction, areaId: areaFor(m.area), status: 'active', entries: [] })),
+      ...d.measOwn.map((x) => ({ id: uid(), name: x.text, unit: '', direction: 'up', areaId: areas[0].id, status: 'active', entries: [] })),
+    ] : [];
     state.setupDone = true;
     state.createdAt = from;
+    ui.s = null;
     save(); ui.tab = 'today'; rerender(true);
   },
 
@@ -1060,7 +1118,7 @@ const actions = {
     if (ui.armed !== 'erase') { ui.armed = 'erase'; rerender(); return; }
     localStorage.removeItem(KEY);
     state = load();
-    Object.assign(ui, { tab: 'today', period: 'today', shift: 0, step: 0, pick: new Set(), cut: new Set(), armed: null });
+    Object.assign(ui, { tab: 'today', period: 'today', shift: 0, step: 0, s: null, armed: null });
     rerender(true);
   },
 };
@@ -1075,7 +1133,13 @@ function dueFromChoice(choice, date) {
   return toISO(addDays(ram, -1));
 }
 
+const own = (text) => ({ id: uid(), text });
 const forms = {
+  sArea(fd) { ui.s.areas.push({ ...own(''), key: null, name: fd.text, on: true }); },
+  sFocus(fd, form) { ui.s.own.push({ ...own(fd.text), areaId: form.dataset.area }); },
+  sCut(fd) { ui.s.cutOwn.push(own(fd.text)); },
+  sPrep(fd) { ui.s.prepOwn.push(own(fd.text)); },
+  sMeas(fd) { ui.s.measOwn.push(own(fd.text)); },
   mend(fd) { state.mend.push({ id: uid(), name: fd.text, done: false }); },
   dua(fd) { state.duas.push({ id: uid(), text: fd.text }); },
   area(fd) { state.areas.push({ id: uid(), key: null, name: fd.text }); },
@@ -1123,7 +1187,7 @@ root.addEventListener('submit', (e) => {
   if (fd.text === '') return;
   forms[form.dataset.form]?.(fd, form);
   save(); rerender();
-  root.querySelector(`[data-form="${form.dataset.form}"] input`)?.focus();
+  root.querySelector(`[data-form="${form.dataset.form}"]${form.dataset.area ? `[data-area="${form.dataset.area}"]` : ''} input`)?.focus();
 });
 
 root.addEventListener('change', (e) => {
