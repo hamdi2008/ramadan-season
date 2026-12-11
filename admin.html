@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin · Ramadan Season</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/istiqama.css">
+  <style>
+    main { max-width: 980px; margin: 0 auto; padding: 28px 20px 80px; }
+    h1 { font-size: 26px; letter-spacing: -.03em; margin: 0; }
+    h2 { font-size: 16px; margin: 0 0 12px; }
+    .top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+    .top .seg { min-width: 320px; }
+    .muted { color: var(--muted); }
+    .fine { font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .metric { background: var(--surface); border-radius: 14px; padding: 14px 16px; }
+    .metric b { display: block; font-size: 28px; letter-spacing: -.03em; line-height: 1.1; }
+    .metric span { font-size: 13px; color: var(--muted); }
+    .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .box { border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; margin-bottom: 14px; }
+    .bars { display: flex; align-items: flex-end; gap: 3px; height: 120px; }
+    .bars div { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; position: relative; }
+    .bars-x { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 6px; }
+    .row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 6px 0; font-size: 14px; }
+    .row .track { grid-column: 1 / -1; height: 6px; background: var(--quiet); border-radius: 3px; overflow: hidden; }
+    .row .track i { display: block; height: 100%; background: var(--accent); }
+    .row small { color: var(--muted); font-size: 12px; }
+    .fb { border-top: 1px solid var(--line); padding: 12px 0; }
+    .fb p { margin: 4px 0; white-space: pre-wrap; }
+    .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+    .tag.problem { background: #fde8e6; color: var(--overdue); }
+    form { display: flex; gap: 8px; margin: 12px 0; max-width: 420px; }
+    .btn { height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); font-weight: 600; }
+    .btn.primary { background: var(--ink); color: var(--ink-on); border: 0; }
+    .linkbtn { border: 0; background: none; padding: 0; text-decoration: underline; color: var(--muted); font-size: 13px; }
+    .err { color: var(--overdue); }
+  </style>
+</head>
+<body>
+<main id="admin"><p class="muted">Loading…</p></main>
+<script type="module" src="js/admin.js"></script>
+</body>
+</html>

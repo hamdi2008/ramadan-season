@@ -10,6 +10,7 @@ import {
 import { buildSample, SAMPLE_DATE } from './sample.js';
 import { buildMonthSample, MONTH_DATE } from './sample-month.js';
 import * as cloud from './cloud.js';
+import { track, trackOnce, isNew } from './track.js';
 
 export const APP_NAME = 'Ramadan Season';
 
@@ -214,6 +215,7 @@ function pageHead(title, sub) {
 // ---------- setup ----------
 
 let STEPS = 5;
+let STEP_NAMES = [];
 function stepBar() {
   return `<div class="stepbar">${Array.from({ length: STEPS }, (_, i) => `<i class="${i <= ui.step ? 'on' : ''}"></i>`).join('')}</div>
     <p class="muted step-of">Step ${ui.step + 1} of ${STEPS}</p>`;
@@ -255,6 +257,8 @@ function viewSetup() {
   // One focus page for each life area the person chose.
   const steps = [setupWelcome, setupAreas, ...chosenAreas().map((a) => () => setupFocus(a)), setupExtras, setupIntention];
   STEPS = steps.length;
+  // Names for the anonymous setup counts (never the person's own area names).
+  STEP_NAMES = ['welcome', 'areas', ...chosenAreas().map((_, i) => `focus ${i + 1}`), 'extras', 'intention'];
   ui.step = Math.min(ui.step, steps.length - 1);
   return steps[ui.step]();
 }
@@ -1287,14 +1291,14 @@ const actions = {
     rerender(true);
     if (scroll) document.getElementById(scroll)?.scrollIntoView({ block: 'start' });
   },
-  seen(el) { markSeen(el.dataset.key); rerender(); },
+  seen(el) { markSeen(el.dataset.key); if (el.dataset.key === 'home') track('home_added'); rerender(); },
   snooze(el) { markSeen(el.dataset.key, el.dataset.days); rerender(); },
   async install() {
     if (!installPrompt) return;
     installPrompt.prompt();
     const { outcome } = await installPrompt.userChoice;
     installPrompt = null;
-    if (outcome === 'accepted') markSeen('home');
+    if (outcome === 'accepted') { markSeen('home'); track('home_added'); }
     rerender();
   },
   shift(el) { ui.shift += Number(el.dataset.d); if (ui.tab === 'today') ui.shift = Math.min(0, ui.shift); rerender(); },
@@ -1348,12 +1352,16 @@ const actions = {
     rerender();
     const device = `${/iphone|ipad|android|mobile/i.test(navigator.userAgent) ? 'phone' : 'computer'} · ${isInstalled() ? 'home screen' : 'browser'} · ${window.innerWidth}px · ${navigator.userAgent}`.slice(0, 300);
     cloud.sendFeedback({ kind: f.kind, message: message.slice(0, 3000), contact: f.contact.trim().slice(0, 200) || null, page: demo ? `sample:${demo}` : ui.tab, device })
-      .then(() => { ui.feedback = { sent: true }; markSeen('feedback'); rerender(true); })
+      .then(() => { track('feedback', f.kind); ui.feedback = { sent: true }; markSeen('feedback'); rerender(true); })
       .catch((e) => { Object.assign(f, { sending: false, error: cloud.cloudError(e) }); rerender(); });
   },
-  enterSample(el) { switchMode(el.dataset.k || 'month'); },
+  enterSample(el) { track('sample', el.dataset.k || 'month'); switchMode(el.dataset.k || 'month'); },
   exitSample() { switchMode(false); },
-  setupNext() { ui.step++; ui.notice = null; rerender(true); },
+  setupNext() {
+    if (ui.step === 0) track('setup_start');
+    ui.step++; ui.notice = null; rerender(true);
+    if (STEP_NAMES[ui.step]) trackOnce(`step:${STEP_NAMES[ui.step]}`, 'setup_step', STEP_NAMES[ui.step]);
+  },
   setupBack() { ui.step = Math.max(0, ui.step - 1); rerender(true); },
   sArea(el) { const a = findBy(ui.s.areas, el.dataset.id); a.on = !a.on; rerender(); },
   sFocusRemove(el) { ui.s.focus = ui.s.focus.filter((x) => x.id !== el.dataset.id); rerender(); },
@@ -1410,12 +1418,16 @@ const actions = {
     state.createdAt = from;
     ui.s = null;
     save(); ui.tab = 'today'; rerender(true);
+    track('setup_done', `${state.habits.length} habits`);
+    trackOnce(`day:${todayIso()}`, 'day', '0');
   },
 
   mark(el) {
     const { id, v, date } = el.dataset;
-    setPath(state, `log.${date}.habits.${id}`, isDone(markOf(state, date, id)) ? null : v);
+    const was = isDone(markOf(state, date, id));
+    setPath(state, `log.${date}.habits.${id}`, was ? null : v);
     save(); rerender();
+    if (!was && !demo) trackOnce(`tick:${todayIso()}`, 'tick');
   },
   cell(el) { cycleMark(el.dataset.id, el.dataset.date); save(); rerender(); },
   owed(el) { state.fasts.owed = Math.max(state.fasts.made.length, state.fasts.owed + Number(el.dataset.d)); save(); rerender(); },
@@ -1645,6 +1657,7 @@ async function afterSignIn(email) {
   localStorage.removeItem(LAST_EMAIL_KEY);
   const from = ui.signin?.from;
   ui.signin = null;
+  track('signin', from === 'welcome' ? 'from welcome' : 'from settings');
   let remote = null;
   try { remote = await cloud.pull(); } catch (e) { account.error = cloud.cloudError(e); storeAccount(); }
   if (remote?.data && !state.setupDone) {
@@ -1783,3 +1796,12 @@ window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',
 
 render();
 syncOnOpen();
+// Anonymous counts: one visit per open, and one "day" per device per day of use.
+{
+  const fresh = isNew();
+  track('visit', fresh ? 'new' : 'returning');
+  if (state.setupDone && !demo && state.createdAt) {
+    const days = Math.max(0, Math.round((Date.parse(todayIso()) - Date.parse(state.createdAt)) / 864e5));
+    trackOnce(`day:${todayIso()}`, 'day', String(days));
+  }
+}

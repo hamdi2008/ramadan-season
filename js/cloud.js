@@ -73,6 +73,35 @@ export async function signOut() {
   localStorage.removeItem('ramadan-season:auth');
 }
 
+// For the owner's admin page. The database only answers these for admins.
+export async function sessionEmail() {
+  const { data } = await (await sb()).auth.getSession();
+  return data.session?.user?.email || null;
+}
+
+export async function isAdmin() {
+  const { data, error } = await (await sb()).rpc('is_admin');
+  if (error) throw error;
+  return data === true;
+}
+
+export async function adminData(sinceIso) {
+  const c = await sb();
+  const events = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await c.from('events').select('at, anon, name, detail, source, device')
+      .gte('at', sinceIso).order('id').range(from, from + 999);
+    if (error) throw error;
+    events.push(...data);
+    if (data.length < 1000) break;
+  }
+  const fb = await c.from('feedback').select('created_at, kind, message, contact, page, device').order('created_at', { ascending: false }).limit(300);
+  if (fb.error) throw fb.error;
+  const su = await c.rpc('admin_signups');
+  if (su.error) throw su.error;
+  return { events, feedback: fb.data, signups: su.data };
+}
+
 // Plain words for what went wrong.
 export function cloudError(e) {
   const m = String(e?.message || e || '');
