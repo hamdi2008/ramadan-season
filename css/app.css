@@ -12,7 +12,7 @@ button:disabled { cursor: default; }
 .btn:disabled, .btn--text:disabled { opacity: .4; }
 .btn { color: var(--ink); }
 .btn--primary { color: var(--ink-on); }
-.btn--gold { color: #fff; }
+.btn--gold { color: var(--on-accent); }
 .btn--danger { color: var(--overdue); }
 .btn--text { color: var(--ink); font-size: 14px; font-weight: 600; min-height: 32px; }
 .btn--text.muted { color: var(--muted); font-weight: 500; }
@@ -387,7 +387,7 @@ body:has(.setup.dark) { background: var(--hero); }
 .check { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; position: relative; margin-top: -1px; transition: background .12s, border-color .12s; }
 .habit-check:hover .check { border-color: var(--ink); }
 .habit-check[aria-pressed="true"] .check { background: var(--accent); border-color: var(--accent); }
-.habit-check[aria-pressed="true"] .check::after { content: ""; position: absolute; left: 8.5px; top: 4px; width: 6px; height: 12px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.habit-check[aria-pressed="true"] .check::after { content: ""; position: absolute; left: 8.5px; top: 4px; width: 6px; height: 12px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .habit-check[aria-pressed="true"] .habit-name { color: var(--muted); }
 .cell[data-state="small"] { background: var(--accent); }
 .welcome-samples { font-size: 14px; color: var(--hero-muted); text-align: center; }
