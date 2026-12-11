@@ -102,6 +102,12 @@ export async function adminData(sinceIso) {
   return { events, feedback: fb.data, signups: su.data };
 }
 
+// Start the counts from zero (for example, to drop test visits before a launch).
+export async function clearEvents() {
+  const { error } = await (await sb()).from('events').delete().gte('id', 0);
+  if (error) throw error;
+}
+
 // Plain words for what went wrong.
 export function cloudError(e) {
   const m = String(e?.message || e || '');

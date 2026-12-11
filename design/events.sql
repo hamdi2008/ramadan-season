@@ -40,3 +40,7 @@ language sql stable security definer set search_path = public, auth
 as $$ select created_at::date, count(*) from auth.users where public.is_admin() group by 1 order by 1 $$;
 revoke all on function public.admin_signups() from public, anon;
 grant execute on function public.admin_signups() to authenticated;
+
+-- Admins can clear the counts (for example, test visits before a launch).
+grant delete on public.events to authenticated;
+create policy "admins delete events" on public.events for delete to authenticated using (public.is_admin());

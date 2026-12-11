@@ -12,6 +12,7 @@ const RANGES = [['today', 'Today'], ['7', '7 days'], ['30', '30 days'], ['all', 
 let range = localStorage.getItem('ramadan-season:admin-range') || '7';
 let signin = { email: '', sent: false, error: null, busy: false };
 let data = null;
+let clearArmed = false;
 
 function since() {
   const d = new Date();
@@ -187,11 +188,22 @@ function show() {
       : '<p class="muted fine">No feedback in this period.</p>'}</div>
 
     <p class="fine muted">This device is ${noCount ? '<b>not counted</b>' : 'counted'} in the numbers. <button class="linkbtn" id="nocount">${noCount ? 'Count it again' : 'Don’t count my visits on this device'}</button>
-      · <button class="linkbtn" id="refresh">Refresh</button> · <button class="linkbtn" id="out">Sign out</button> <span class="fine">(also signs out the app on this device)</span> · <a href="./" class="muted">Open the app</a></p>`;
+      · <button class="linkbtn" id="refresh">Refresh</button>
+      · ${clearArmed
+        ? `<b>Delete every count and start from zero?</b> <button class="linkbtn err" id="clearYes">Yes, clear all counts</button> <button class="linkbtn" id="clearNo">Cancel</button>`
+        : '<button class="linkbtn" id="clear">Clear all counts</button>'} · <button class="linkbtn" id="out">Sign out</button> <span class="fine">(also signs out the app on this device)</span> · <a href="./" class="muted">Open the app</a></p>`;
 
   el.querySelectorAll('[data-range]').forEach((b) => { b.onclick = () => { range = b.dataset.range; localStorage.setItem('ramadan-season:admin-range', range); start(); }; });
   document.getElementById('nocount').onclick = () => { if (noCount) localStorage.removeItem(NO_COUNT_KEY); else localStorage.setItem(NO_COUNT_KEY, '1'); show(); };
   document.getElementById('refresh').onclick = start;
+  const on = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+  on('clear', () => { clearArmed = true; show(); });
+  on('clearNo', () => { clearArmed = false; show(); });
+  on('clearYes', async () => {
+    clearArmed = false;
+    try { await cloud.clearEvents(); } catch (e) { alert(cloud.cloudError(e)); }
+    start();
+  });
   document.getElementById('out').onclick = async () => { await cloud.signOut(); signin = { email: '', sent: false, error: null, busy: false }; start(); };
 }
 
