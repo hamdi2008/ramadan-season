@@ -69,7 +69,11 @@ async function pushNow() {
   storeAccount();
   if (ui.sub === 'settings' && !ui.edit) rerender();
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pushTimer) pushNow(); });
+// Leaving the app saves now; coming back picks up changes made on another device.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && pushTimer) pushNow();
+  if (document.visibilityState === 'visible' && !pushTimer && !ui.edit && !ui.signin) syncOnOpen();
+});
 
 // Take a season from the account in place of what's on this device.
 function adopt(remote) {
@@ -99,7 +103,7 @@ const ui = {
   tab: 'today', sub: null, shift: 0, recap: 'week', rshift: 0,
   step: 0, s: null, edit: null, draft: null, armed: null, mMenu: null, planEdit: false, intentEdit: false, pause: null,
   signin: null, // { step: 'email' | 'sending' | 'code' | 'checking', email, error, from: 'welcome' | 'settings' }
-  conflict: null, // a saved season that differs from the one on this phone
+  conflict: null, // a saved season that differs from the one on this device
   notice: null,
 };
 const off = () => Number(state.settings.offset) || 0;
@@ -465,7 +469,7 @@ function signInCard(s) {
   if (demo || account || hidden('signin') || (daysUsed() < 14 && s.phase !== 'shawwal')) return '';
   return cardHtml({
     label: 'Keep your seasons safe', title: 'Save your season for next Ramadan',
-    body: '<p>Right now your season is only on this phone. Save it, and it will be here next year, even on a new phone.</p>',
+    body: '<p>Right now your season is only on this device. Save it, and it will be here next year, even on a new phone.</p>',
     buttons: [['Save my season', 'go', 'data-sub="settings" data-scroll="your-data" data-key="signin" data-days="30"', true], ['Later', 'snooze', 'data-key="signin" data-days="30"']],
   });
 }
@@ -1112,7 +1116,7 @@ function viewSettings() {
         : `<button class="row link-row" data-action="enterSample" data-k="month"><span><b>Sample: one month in</b><br><small class="muted">What a season looks like after a month of use.</small></span><span class="muted">›</span></button>
       <button class="row link-row" data-action="enterSample" data-k="sample"><span><b>Sample: a full season</b><br><small class="muted">Two seasons of made-up data, up to the last ten nights.</small></span><span class="muted">›</span></button>`}
       ${demo ? '<p class="muted fine">The sample journey isn’t saved. Exit it to get back to your own season.</p>' : ui.armed === 'erase'
-        ? `<div class="erase-confirm"><b>Erase everything?</b><p>This deletes all your data on this phone and starts setup again. It can’t be undone, so back up first if you want to keep it.</p>
+        ? `<div class="erase-confirm"><b>Erase everything?</b><p>This deletes all your data on this device and starts setup again. It can’t be undone, so back up first if you want to keep it.</p>
           <div class="row-actions"><button class="btn btn--danger-fill" data-action="erase">Yes, erase everything</button><button class="btn" data-action="eraseCancel">Cancel</button></div></div>`
         : '<button class="btn btn--danger-line erase" data-action="erase">Erase everything and start again</button>'}
     </section>`;
@@ -1524,7 +1528,7 @@ const actions = {
   erase() {
     if (ui.armed !== 'erase') { ui.armed = 'erase'; rerender(); root.querySelector('.erase-confirm')?.scrollIntoView({ block: 'center' }); return; }
     localStorage.removeItem(KEY);
-    // Erasing this phone also signs out, so the saved copy doesn't come straight back. It stays in the account.
+    // Erasing this device also signs out, so the saved copy doesn't come straight back. It stays in the account.
     if (account) { cloud.signOut(); account = null; storeAccount(); }
     state = load();
     Object.assign(ui, { tab: 'today', sub: null, shift: 0, step: 0, s: null, armed: null });
@@ -1558,22 +1562,22 @@ function accountBlock() {
   if (ui.conflict) {
     return `<div class="card conflict"><div class="jc-title">You have two seasons</div>
       <p class="muted">Which one do you want to keep? The other is replaced.</p>
-      <div class="row"><span><b>On this phone</b><br><small class="muted">${seasonSummary(state)}</small></span><button class="btn" data-action="keepLocal">Keep this</button></div>
+      <div class="row"><span><b>On this device</b><br><small class="muted">${seasonSummary(state)}</small></span><button class="btn" data-action="keepLocal">Keep this</button></div>
       <div class="row"><span><b>Saved in your account</b><br><small class="muted">${seasonSummary(ui.conflict.data)}</small></span><button class="btn" data-action="keepRemote">Keep this</button></div></div>`;
   }
   if (account) {
     const when = account.syncedAt ? new Date(account.syncedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : null;
     return `<div class="row account-row"><span><b>Saved to your account</b><br><small class="muted">${esc(account.email)}${when ? ` · last saved ${esc(when)}` : ''}</small></span>
         <button class="btn" data-action="signOut">Sign out</button></div>
-      ${account.error ? `<p class="overdue fine">${esc(account.error)} Your season is still safe on this phone.</p>` : ''}
-      <p class="muted fine">Sign in with this email on a new phone, or next Ramadan, and your season comes back.</p>
+      ${account.error ? `<p class="overdue fine">${esc(account.error)} Your season is still safe on this device.</p>` : ''}
+      <p class="muted fine">Sign in with this email on your other devices, a new phone, or next Ramadan, and your season is there.</p>
       ${ui.armed === 'cloudDelete'
-        ? `<div class="erase-confirm"><b>Delete the saved copy?</b><p>This removes your season from your account. It stays on this phone.</p>
+        ? `<div class="erase-confirm"><b>Delete the saved copy?</b><p>This removes your season from your account. It stays on this device.</p>
           <div class="row-actions"><button class="btn btn--danger-fill" data-action="cloudDelete">Yes, delete it</button><button class="btn" data-action="eraseCancel">Cancel</button></div></div>`
         : '<button class="btn--text btn--danger fine" data-action="cloudDelete">Delete the saved copy</button>'}`;
   }
   return `<div class="save-season"><b>Save your season</b>
-      <p class="muted">Right now it’s only on this phone. Save it to keep it for next Ramadan, or to move it to a new phone.</p>
+      <p class="muted">Right now it’s only on this device. Save it to keep it for next Ramadan, or to use it on your phone and computer.</p>
       ${signinForms()}</div>`;
 }
 
