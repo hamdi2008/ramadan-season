@@ -1,9 +1,9 @@
 // A made-up sample journey ("Amina") so judges and new visitors can see a full season in a minute.
 // Two seasons of data: last year (1447), where most habits faded after Eid, and this year (1448),
 // viewed on 26 Ramadan. Nothing here belongs to a real person.
-import { TEMPLATES, CUTBACKS } from './data.js?v=202612110558';
-import { freshState, defaultAreas, habitFrom, prepTasksFor, dueOn, uid } from './model.js?v=202612110558';
-import { toISO, fromISO, addDays, stageOf, hijri } from './hijri.js?v=202612110558';
+import { TEMPLATES, CUTBACKS } from './data.js?v=202612110601';
+import { freshState, defaultAreas, habitFrom, prepTasksFor, dueOn, uid } from './model.js?v=202612110601';
+import { toISO, fromISO, addDays, stageOf, hijri } from './hijri.js?v=202612110601';
 
 export const SAMPLE_DATE = '2027-03-05'; // 26 Ramadan 1448
 

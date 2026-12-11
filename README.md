@@ -32,3 +32,18 @@ Then open http://localhost:5173. Add `?date=2027-02-20` to the address to see th
 ## Tools used
 
 Plain HTML, CSS and JavaScript, no frameworks. Hijri dates come from the browser's built-in Umm al-Qura calendar. Built with Claude Code.
+
+## Publishing an update
+
+Always publish with:
+
+```sh
+sh scripts/deploy.sh "What changed"
+```
+
+GitHub Pages lets browsers keep files for up to 10 minutes. The script stamps one new version on every JS and CSS link, so returning visitors download a matching set instead of mixing an old file with a new one (which would leave a blank page). It also checks the code, pushes, waits for GitHub Pages, and confirms the live site shows the new version.
+
+Two habits that keep updates safe:
+- Keep changes backward compatible across one update: add new exports and fields rather than renaming or removing them in the same release.
+- If the app ever fails to start, it shows a "Reload" button that fetches a fresh copy of the page.
+

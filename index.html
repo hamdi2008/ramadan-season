@@ -26,8 +26,8 @@
   <meta name="twitter:image" content="https://hamdi2008.github.io/ramadan-season/og.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="css/istiqama.css?v=202612110558">
-  <link rel="stylesheet" href="css/app.css?v=202612110558">
+  <link rel="stylesheet" href="css/istiqama.css?v=202612110601">
+  <link rel="stylesheet" href="css/app.css?v=202612110601">
 </head>
 <body>
   <div id="app"></div>
@@ -41,13 +41,13 @@
           app.innerHTML = '<main style="max-width:420px;margin:80px auto;padding:0 20px;font:15px/1.5 system-ui,sans-serif">' +
             '<h1 style="font-size:24px">Ramadan Season didn\u2019t load</h1>' +
             '<p>This can happen right after an update. Your season is safe on this device.</p>' +
-            '<button onclick="location.reload()" style="height:44px;padding:0 20px;border-radius:999px;border:0;background:#0a0a0a;color:#fff;font:inherit;font-weight:600">Reload</button></main>';
+            '<button onclick="location.replace(location.pathname + \'?fresh=\' + Date.now())" style="height:44px;padding:0 20px;border-radius:999px;border:0;background:#0a0a0a;color:#fff;font:inherit;font-weight:600">Reload</button></main>';
         }
       }
       window.addEventListener('error', function () { setTimeout(check, 300); }, true);
       window.addEventListener('load', function () { setTimeout(check, 4000); });
     })();
   </script>
-  <script type="module" src="js/app.js?v=202612110558"></script>
+  <script type="module" src="js/app.js?v=202612110601"></script>
 </body>
 </html>
