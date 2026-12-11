@@ -507,7 +507,10 @@ function dashDay() {
   }).join('');
 
   const r = state.log[iso]?.reflection || {};
-  const showProgress = due.length && (s.phase === 'ramadan' || s.phase === 'shawwal');
+  const ramadanish = s.phase === 'ramadan' || s.phase === 'shawwal';
+  const showProgress = due.length && ramadanish;
+  // The evening questions are for Ramadan unless the person wants them every day.
+  const showReflect = ramadanish || state.settings.reflect === 'always';
   return `<div class="day-cols"><div class="day-main">${periodSwitch(ui.shift === 0 ? `Today · ${formatDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}` : formatDay(day), ui.shift < 0)}
     ${note && ui.shift === 0 ? `<div><div class="label">From last night</div><p class="quote">“${esc(note)}”</p></div>` : ''}
     ${focus ? `<div class="card card--focus"><div class="label gold"><i class="dot"></i>Today’s focus</div>
@@ -521,12 +524,12 @@ function dashDay() {
     ${s.phase === 'ramadan' ? ramadanDayBlock() : ''}
     ${readyBlock(s, iso)}
     ${duaBlock(s)}
-    <section class="tonight">
+    ${showReflect ? `<section class="tonight">
       <h2 class="h2">${ui.shift < 0 ? 'Looking back' : 'Tonight'}</h2>
       <label>What worked?<textarea class="reflect" data-bind="log.${iso}.reflection.worked" rows="1" placeholder="A sentence is enough">${esc(r.worked)}</textarea></label>
       <label>What got in the way?<textarea class="reflect" data-bind="log.${iso}.reflection.blocked" rows="1" placeholder="No judgement">${esc(r.blocked)}</textarea></label>
       <label>One thing to do differently tomorrow<textarea class="reflect" data-bind="log.${iso}.reflection.tomorrow" rows="1" placeholder="You’ll see this tomorrow morning">${esc(r.tomorrow)}</textarea></label>
-    </section></aside></div>`;
+    </section>` : ''}</aside></div>`;
 }
 
 // ---------- breaks ----------
@@ -1014,6 +1017,9 @@ function viewSettings() {
       <label class="small-label">A line to remember<input class="input" data-bind="season.note" value="${esc(state.season.note)}" placeholder="Start small, keep what I build."></label>
       <div class="small-label">Moon sighting</div>
       <div class="seg">${[[-1, '1 day earlier'], [0, 'Umm al-Qura'], [1, '1 day later']].map(([v, l]) => `<button data-action="setOffset" data-v="${v}" ${pressed(off() === v)}>${l}</button>`).join('')}</div>
+      <div class="small-label">Evening reflection</div>
+      <div class="seg">${[['ramadan', 'From Ramadan'], ['always', 'Every day']].map(([v, l]) => `<button data-action="setReflect" data-v="${v}" ${pressed((state.settings.reflect || 'ramadan') === v)}>${l}</button>`).join('')}</div>
+      <p class="muted fine">Three short questions at the end of Today: what worked, what got in the way, and what to do differently tomorrow.</p>
       <div class="small-label">Appearance</div>
       <div class="seg">${[['light', 'Light'], ['night', 'Night'], ['auto', 'Automatic']].map(([v, l]) => `<button data-action="setTheme" data-v="${v}" ${pressed(t === v)}>${l}</button>`).join('')}</div>
     </section>
@@ -1340,6 +1346,7 @@ const actions = {
   },
 
   setOffset(el) { state.settings.offset = Number(el.dataset.v); save(); rerender(); },
+  setReflect(el) { state.settings.reflect = el.dataset.v; save(); rerender(); },
   setTheme(el) { localStorage.setItem(THEME_KEY, el.dataset.v); rerender(); },
 
   habitNew() {
