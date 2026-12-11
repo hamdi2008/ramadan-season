@@ -22,7 +22,7 @@ Everything else appears only when the journey reaches it.
 | 5 | **End of each week** | "How did this week go?" | A short look-back card: what went well, what to adjust. Optional measures live here. |
 | 6 | **A new month starts** | "Shaʿban is here." | A card that says what steps up this month. |
 | 7 | **Ramadan** | "This is the main event." | The same daily tick. A push for the last 10 nights. |
-| 8 | **After the first weeks of use** | "This is useful." | **Keep your seasons safe:** an optional sign-in with an email link (no password), so the data is saved and works on any phone. |
+| 8 | **After the first weeks of use** | "This is useful." | **Keep your seasons safe:** an optional sign-in with a 6-digit email code (no password; a code works inside a home-screen app, a link does not), so the data is saved and works on any phone. |
 | 9 | **Eid and Shawwal** | "How did I do? What do I keep?" | Pick one or two habits to carry on, then the season recap. Sign-in or a backup is offered again here: "Keep this season for next Ramadan." |
 | 10 | **Next year** | "Did I grow?" | The new season next to past seasons. |
 
@@ -32,7 +32,7 @@ Everything else appears only when the journey reaches it.
 - **Risk:** iPhone Safari can delete a website's data after about 7 days without a visit. A new phone or a cleared browser also starts from zero.
 - **Protection, in order:**
   1. Add to home screen (step 3)
-  2. Optional sign-in with an email link (steps 8 and 9)
+  2. Optional sign-in with an email code (steps 8 and 9)
   3. Back up / Restore file in Settings, for people who don't want an account
 - **Sign-in is never required.** It is offered after the person has seen the value, and can always be said no to.
 - **Privacy:** the user's data belongs to them. Signing out or erasing removes it from the phone. Deleting the account removes it from the server.
@@ -47,5 +47,5 @@ Done (first pass):
 - The Shawwal card leads to "choose what to keep" and to the season recap.
 
 Still to do:
-- Email-link sign-in with Supabase (the card currently leads to Back up).
+- ~~Email sign-in with Supabase~~ Done: code by email (sent through Resend), saved to a `seasons` table with row level security. The newer copy wins when the app opens; if both phone and account have a season at sign-in, the person chooses.
 - Measures inside the weekly look-back.

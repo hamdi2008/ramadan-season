@@ -410,3 +410,13 @@ body:has(.setup.dark) { background: var(--hero); }
 .level.off { opacity: .55; }
 .level.off span:last-child { font-weight: 400; }
 .dua-row { font-size: 14px; }
+
+/* ---------- saving to an account ---------- */
+.save-season { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4); border-radius: var(--r-card); background: var(--accent-soft); margin-bottom: var(--s4); }
+.save-season p { margin: 0; }
+.account-row { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
+.conflict { display: flex; flex-direction: column; gap: var(--s2); margin-bottom: var(--s4); }
+.conflict .row { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
+.welcome-notice { background: rgba(255,255,255,.1); border-radius: 14px; padding: 12px 14px; margin: 0 0 var(--s4); }
+.welcome-note .btn--text { display: block; margin: 8px auto 0; text-decoration: underline; }
+#your-data .small-label { margin-top: var(--s4); }

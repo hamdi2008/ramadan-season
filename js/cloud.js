@@ -1,0 +1,78 @@
+// Optional sign-in, so a season can be kept for next year or moved to a new phone.
+// The app works without it: everything is saved on the device first, and copied here when signed in.
+// The publishable key is meant to be public. Row level security means each person can only
+// read and change their own season (see design/USER-JOURNEY.md).
+
+const SUPABASE_URL = 'https://uqtdqcoqlfxpovypduao.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_-4zCQzoOu0Bt1Czb-an8UQ_fB9MypJJ';
+
+let client = null;
+
+// Loaded only when someone signs in or is signed in, so the app stays light and works offline.
+async function sb() {
+  if (!client) {
+    const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+    client = createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'ramadan-season:auth' },
+    });
+  }
+  return client;
+}
+
+// Emails a one-time code. A code (not a link) works inside an app added to the home screen.
+export async function sendCode(email) {
+  const c = await sb();
+  const { error } = await c.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  if (error) throw error;
+}
+
+export async function verifyCode(email, token) {
+  const c = await sb();
+  const { data, error } = await c.auth.verifyOtp({ email, token, type: 'email' });
+  if (error) throw error;
+  return data.user;
+}
+
+async function userId() {
+  const c = await sb();
+  const { data } = await c.auth.getSession();
+  return data.session?.user?.id || null;
+}
+
+// The saved season, or null if there isn't one yet.
+export async function pull() {
+  const id = await userId();
+  if (!id) throw new Error('signed-out');
+  const { data, error } = await (await sb()).from('seasons').select('data, updated_at').eq('user_id', id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function push(state) {
+  const id = await userId();
+  if (!id) throw new Error('signed-out');
+  const { error } = await (await sb()).from('seasons').upsert({ user_id: id, data: state, updated_at: new Date().toISOString() });
+  if (error) throw error;
+}
+
+export async function removeSaved() {
+  const id = await userId();
+  if (!id) return;
+  const { error } = await (await sb()).from('seasons').delete().eq('user_id', id);
+  if (error) throw error;
+}
+
+export async function signOut() {
+  try { await (await sb()).auth.signOut(); } catch { /* offline: the local session is cleared below */ }
+  localStorage.removeItem('ramadan-season:auth');
+}
+
+// Plain words for what went wrong.
+export function cloudError(e) {
+  const m = String(e?.message || e || '');
+  if (/fetch|network|Failed to|Load failed|import/i.test(m)) return 'Couldn’t connect. Check your internet and try again.';
+  if (/expired|invalid|token/i.test(m)) return 'That code didn’t work. Check it, or send a new one.';
+  if (/rate|seconds|security purposes/i.test(m)) return 'Please wait a minute before asking for another code.';
+  if (/signed-out/.test(m)) return 'You’ve been signed out. Sign in again to keep saving.';
+  return m || 'Something went wrong. Please try again.';
+}

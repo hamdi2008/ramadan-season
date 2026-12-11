@@ -9,6 +9,7 @@ import {
 } from './model.js';
 import { buildSample, SAMPLE_DATE } from './sample.js';
 import { buildMonthSample, MONTH_DATE } from './sample-month.js';
+import * as cloud from './cloud.js';
 
 export const APP_NAME = 'Ramadan Season';
 
@@ -45,12 +46,61 @@ function load() {
 }
 
 let state = load();
-const save = () => { if (!demo) localStorage.setItem(KEY, JSON.stringify(state)); };
+// ---------- saving ----------
+// Always saved on this device first. When signed in, a copy goes to the account a few seconds later.
+const ACCOUNT_KEY = 'ramadan-season:account';
+let account = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || 'null'); // { email, syncedAt }
+const storeAccount = () => (account ? localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account)) : localStorage.removeItem(ACCOUNT_KEY));
+let pushTimer = null;
+const writeLocal = () => { if (!demo) localStorage.setItem(KEY, JSON.stringify(state)); };
+const save = () => {
+  if (demo) return;
+  state.savedAt = new Date().toISOString();
+  writeLocal();
+  if (account && state.setupDone) { clearTimeout(pushTimer); pushTimer = setTimeout(pushNow, 2500); }
+};
+async function pushNow() {
+  clearTimeout(pushTimer); pushTimer = null;
+  if (!account || demo || !state.setupDone) return;
+  try {
+    await cloud.push(state);
+    account.syncedAt = new Date().toISOString(); account.error = null;
+  } catch (e) { account.error = cloud.cloudError(e); }
+  storeAccount();
+  if (ui.sub === 'settings' && !ui.edit) rerender();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pushTimer) pushNow(); });
+
+// Take a season from the account in place of what's on this device.
+function adopt(remote) {
+  state = migrate({ ...freshState(today()), ...remote.data, settings: { offset: 0, ...remote.data.settings } });
+  autoStart(state, today());
+  writeLocal();
+  account.syncedAt = new Date().toISOString(); storeAccount();
+}
+
+// On opening the app: the newer of the two wins, so a phone and a laptop stay in step.
+async function syncOnOpen() {
+  if (!account || demo) return;
+  try {
+    const remote = await cloud.pull();
+    if (remote?.data && (!state.setupDone || (remote.data.savedAt || '') > (state.savedAt || ''))) {
+      adopt(remote); rerender();
+    } else if (state.setupDone && (state.savedAt || '') > (account.syncedAt || '')) {
+      await pushNow();
+    }
+  } catch (e) {
+    if (/signed-out/.test(String(e?.message))) { account = null; storeAccount(); rerender(); }
+  }
+}
 if (autoStart(state, today())) save();
 
 const ui = {
   tab: 'today', sub: null, shift: 0, recap: 'week', rshift: 0,
   step: 0, s: null, edit: null, draft: null, armed: null, mMenu: null, planEdit: false, intentEdit: false, pause: null,
+  signin: null, // { step: 'email' | 'sending' | 'code' | 'checking', email, error, from: 'welcome' | 'settings' }
+  conflict: null, // a saved season that differs from the one on this phone
+  notice: null,
 };
 const off = () => Number(state.settings.offset) || 0;
 
@@ -188,6 +238,13 @@ function buildMonths() {
 const chosenKeys = () => new Set(chosenAreas().map((a) => a.key).filter(Boolean));
 
 function viewSetup() {
+  if (ui.signin?.from === 'welcome') {
+    return `<main class="setup">
+      <h1 class="setup-title">Welcome back</h1>
+      <p class="muted">Sign in with the email you saved your season with. We’ll send you a code.</p>
+      ${signinForms()}
+      <footer class="setup-foot"><button class="btn btn--text" data-action="signinCancel">Back</button></footer></main>`;
+  }
   if (!ui.s) ui.s = newSetupDraft();
   // One focus page for each life area the person chose.
   const steps = [setupWelcome, setupAreas, ...chosenAreas().map((a) => () => setupFocus(a)), setupExtras, setupIntention];
@@ -201,12 +258,13 @@ function setupWelcome() {
   return `<main class="welcome">
     <p class="app-name">${APP_NAME}</p>
     <div class="welcome-body">
+      ${ui.notice ? `<p class="welcome-notice">${esc(ui.notice)}</p>` : ''}
       <h1 class="welcome-title">Ramadan shouldn’t end at Eid.</h1>
       <p class="welcome-line">Prepare in Rajab and Shaʿban, give Ramadan your best, and keep what you built. You choose what matters to you.</p>
       ${seasonBar(now, true)}
       <button class="btn btn--primary btn--paper wide" data-action="setupNext">Set up my season</button>
       <p class="welcome-samples">See a sample: <button class="btn--text on-dark" data-action="enterSample" data-k="month">One month in</button> · <button class="btn--text on-dark" data-action="enterSample" data-k="sample">A full season</button></p>
-      <p class="welcome-note">Private. No account. Stays on this phone.</p>
+      <p class="welcome-note">Private. No account needed. <button class="btn--text on-dark" data-action="signinStart" data-from="welcome">Already saved a season? Sign in</button></p>
     </div>
   </main>`;
 }
@@ -404,7 +462,7 @@ function homeCard() {
 }
 
 function signInCard(s) {
-  if (demo || state.account || hidden('signin') || (daysUsed() < 14 && s.phase !== 'shawwal')) return '';
+  if (demo || account || hidden('signin') || (daysUsed() < 14 && s.phase !== 'shawwal')) return '';
   return cardHtml({
     label: 'Keep your seasons safe', title: 'Save your season for next Ramadan',
     body: '<p>Right now your season is only on this phone. Save it, and it will be here next year, even on a new phone.</p>',
@@ -1046,8 +1104,8 @@ function viewSettings() {
     </section>
 
     <section class="section" id="your-data"><h2 class="h2">Your data</h2>
-      <p class="muted">Saved only on this phone. Back it up so next Ramadan can build on this one.</p>
-      ${demo ? '' : '<p class="muted fine">Saving your season with an email sign-in is coming soon. Until then, keep a backup file somewhere safe, like your email or cloud drive.</p>'}
+      ${demo ? '<p class="muted">The sample journey isn’t saved anywhere.</p>' : accountBlock()}
+      <div class="small-label">Backup file</div>
       <div class="row-actions"><button class="btn" data-action="export">Back up</button>
         <label class="btn file-btn">Restore<input type="file" accept="application/json" data-change="import" hidden></label></div>
       ${demo ? '<button class="row link-row" data-action="exitSample"><span><b>Exit the sample journey</b><br><small class="muted">Back to your own season.</small></span><span class="muted">›</span></button>'
@@ -1245,9 +1303,29 @@ const actions = {
   },
   resume(el) { setStatus(findBy(state.habits, el.dataset.id), 'active', todayIso()); save(); rerender(); },
   resumeAll() { state.habits.filter((h) => h.status === 'paused').forEach((h) => setStatus(h, 'active', todayIso())); save(); rerender(); },
+  signinStart(el) { ui.signin = { step: 'email', from: el.dataset.from || 'settings' }; rerender(true); root.querySelector('[data-form="signin"] input')?.focus(); },
+  signinCancel() { ui.signin = null; rerender(true); },
+  signinResend() {
+    const { email, from } = ui.signin;
+    forms.signin({ text: email }, null, from);
+    rerender();
+  },
+  async signOut() {
+    if (pushTimer) await pushNow();
+    await cloud.signOut();
+    account = null; storeAccount(); rerender();
+  },
+  async keepLocal() { ui.conflict = null; await pushNow(); rerender(); },
+  keepRemote() { adopt(ui.conflict); ui.conflict = null; rerender(true); },
+  async cloudDelete() {
+    if (ui.armed !== 'cloudDelete') { ui.armed = 'cloudDelete'; rerender(); return; }
+    ui.armed = null;
+    try { await cloud.removeSaved(); await cloud.signOut(); account = null; storeAccount(); } catch (e) { account.error = cloud.cloudError(e); storeAccount(); }
+    rerender();
+  },
   enterSample(el) { switchMode(el.dataset.k || 'month'); },
   exitSample() { switchMode(false); },
-  setupNext() { ui.step++; rerender(true); },
+  setupNext() { ui.step++; ui.notice = null; rerender(true); },
   setupBack() { ui.step = Math.max(0, ui.step - 1); rerender(true); },
   sArea(el) { const a = findBy(ui.s.areas, el.dataset.id); a.on = !a.on; rerender(); },
   sFocusRemove(el) { ui.s.focus = ui.s.focus.filter((x) => x.id !== el.dataset.id); rerender(); },
@@ -1446,11 +1524,79 @@ const actions = {
   erase() {
     if (ui.armed !== 'erase') { ui.armed = 'erase'; rerender(); root.querySelector('.erase-confirm')?.scrollIntoView({ block: 'center' }); return; }
     localStorage.removeItem(KEY);
+    // Erasing this phone also signs out, so the saved copy doesn't come straight back. It stays in the account.
+    if (account) { cloud.signOut(); account = null; storeAccount(); }
     state = load();
     Object.assign(ui, { tab: 'today', sub: null, shift: 0, step: 0, s: null, armed: null });
     rerender(true);
   },
 };
+
+// ---------- sign-in ----------
+
+function signinForms() {
+  const si = ui.signin || { step: 'email' };
+  const err = si.error ? `<p class="overdue fine">${esc(si.error)}</p>` : '';
+  if (si.step === 'code' || si.step === 'checking') {
+    return `<p>We sent a code to <b>${esc(si.email)}</b>. It can take a minute to arrive.</p>
+      <form class="add-line" data-form="verify"><input class="input" name="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" placeholder="Code" aria-label="Code from the email">
+        <button class="btn btn--primary" ${si.step === 'checking' ? 'disabled' : ''}>${si.step === 'checking' ? 'Checking…' : 'Sign in'}</button></form>
+      ${err}<p class="fine"><button class="btn--text muted" data-action="signinResend">Send a new code</button> · <button class="btn--text muted" data-action="signinStart" data-from="${si.from || 'settings'}">Use a different email</button></p>`;
+  }
+  return `<form class="add-line" data-form="signin"><input class="input" name="text" type="email" autocomplete="email" placeholder="Your email" aria-label="Your email" value="${esc(si.email || '')}">
+      <button class="btn btn--primary" ${si.step === 'sending' ? 'disabled' : ''}>${si.step === 'sending' ? 'Sending…' : 'Send code'}</button></form>
+    ${err}<p class="muted fine">No password. We only use your email to sign you in.</p>`;
+}
+
+function seasonSummary(d) {
+  const habits = (d.habits || []).length;
+  const days = Object.keys(d.log || {}).length;
+  return `${plural(habits, 'habit')} · ${plural(days, 'day')} tracked${d.createdAt ? ` · started ${esc(shortDay(fromISO(d.createdAt)))}` : ''}`;
+}
+
+function accountBlock() {
+  if (ui.conflict) {
+    return `<div class="card conflict"><div class="jc-title">You have two seasons</div>
+      <p class="muted">Which one do you want to keep? The other is replaced.</p>
+      <div class="row"><span><b>On this phone</b><br><small class="muted">${seasonSummary(state)}</small></span><button class="btn" data-action="keepLocal">Keep this</button></div>
+      <div class="row"><span><b>Saved in your account</b><br><small class="muted">${seasonSummary(ui.conflict.data)}</small></span><button class="btn" data-action="keepRemote">Keep this</button></div></div>`;
+  }
+  if (account) {
+    const when = account.syncedAt ? new Date(account.syncedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : null;
+    return `<div class="row account-row"><span><b>Saved to your account</b><br><small class="muted">${esc(account.email)}${when ? ` · last saved ${esc(when)}` : ''}</small></span>
+        <button class="btn" data-action="signOut">Sign out</button></div>
+      ${account.error ? `<p class="overdue fine">${esc(account.error)} Your season is still safe on this phone.</p>` : ''}
+      <p class="muted fine">Sign in with this email on a new phone, or next Ramadan, and your season comes back.</p>
+      ${ui.armed === 'cloudDelete'
+        ? `<div class="erase-confirm"><b>Delete the saved copy?</b><p>This removes your season from your account. It stays on this phone.</p>
+          <div class="row-actions"><button class="btn btn--danger-fill" data-action="cloudDelete">Yes, delete it</button><button class="btn" data-action="eraseCancel">Cancel</button></div></div>`
+        : '<button class="btn--text btn--danger fine" data-action="cloudDelete">Delete the saved copy</button>'}`;
+  }
+  return `<div class="save-season"><b>Save your season</b>
+      <p class="muted">Right now it’s only on this phone. Save it to keep it for next Ramadan, or to move it to a new phone.</p>
+      ${signinForms()}</div>`;
+}
+
+// After a code is accepted: bring the two seasons together.
+async function afterSignIn(email) {
+  account = { email, syncedAt: null }; storeAccount();
+  const from = ui.signin?.from;
+  ui.signin = null;
+  let remote = null;
+  try { remote = await cloud.pull(); } catch (e) { account.error = cloud.cloudError(e); storeAccount(); }
+  if (remote?.data && !state.setupDone) {
+    adopt(remote);
+    Object.assign(ui, { tab: 'today', sub: null, step: 0, s: null });
+  } else if (remote?.data && state.setupDone) {
+    ui.conflict = remote;
+  } else if (state.setupDone) {
+    await pushNow();
+  } else if (from === 'welcome') {
+    ui.notice = 'There’s no saved season for this email yet. Set one up, and it will be saved as you go.';
+  }
+  rerender(true);
+  if (ui.tab === 'season') document.getElementById('your-data')?.scrollIntoView({ block: 'start' });
+}
 
 // Rest a habit before the month it starts in. The month itself always gets a level.
 function startIn(h, from) {
@@ -1483,6 +1629,24 @@ const forms = {
   sCut(fd) { ui.s.cutOwn.push(own(fd.text)); },
   sPrep(fd) { ui.s.prepOwn.push(own(fd.text)); },
   sMeas(fd) { ui.s.measOwn.push(own(fd.text)); },
+  signin(fd, form, fromArg) {
+    const from = fromArg || ui.signin?.from || 'settings';
+    const email = fd.text.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { ui.signin = { step: 'email', email, from, error: 'That doesn’t look like an email address.' }; return; }
+    ui.signin = { step: 'sending', email, from };
+    cloud.sendCode(email)
+      .then(() => { ui.signin = { step: 'code', email, from }; rerender(); root.querySelector('[data-form="verify"] input')?.focus(); })
+      .catch((e) => { ui.signin = { step: 'email', email, from, error: cloud.cloudError(e) }; rerender(); });
+  },
+  verify(fd) {
+    const si = ui.signin;
+    const code = fd.text.replace(/\D/g, '');
+    if (code.length < 6) { ui.signin = { ...si, error: 'Type the whole code from the email.' }; return; }
+    ui.signin = { ...si, step: 'checking', error: null };
+    cloud.verifyCode(si.email, code)
+      .then(() => afterSignIn(si.email))
+      .catch((e) => { ui.signin = { ...si, step: 'code', error: cloud.cloudError(e) }; rerender(); });
+  },
   mend(fd) { state.mend.push({ id: uid(), name: fd.text, done: false }); },
   dua(fd) { state.duas.push({ id: uid(), text: fd.text }); },
   area(fd) { state.areas.push({ id: uid(), key: null, name: fd.text }); },
@@ -1505,7 +1669,7 @@ root.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
   if (!el || el.disabled) return;
   if (el.closest('form') && el.tagName === 'BUTTON') e.preventDefault();
-  if (ui.armed && !['erase', 'mDelete', 'areaDelete', 'habitDelete'].includes(el.dataset.action)) ui.armed = null;
+  if (ui.armed && !['erase', 'mDelete', 'areaDelete', 'habitDelete', 'cloudDelete'].includes(el.dataset.action)) ui.armed = null;
   actions[el.dataset.action]?.(el, e);
 });
 
@@ -1529,6 +1693,8 @@ root.addEventListener('submit', (e) => {
   if (fd.text !== undefined) fd.text = fd.text.trim();
   if (fd.text === '') return;
   forms[form.dataset.form]?.(fd, form);
+  // Sign-in forms don't change the season, and they render themselves when the answer comes back.
+  if (form.dataset.form === 'signin' || form.dataset.form === 'verify') { rerender(); return; }
   save(); rerender();
   root.querySelector(`[data-form="${form.dataset.form}"]${form.dataset.area ? `[data-area="${form.dataset.area}"]` : ''} input`)?.focus();
 });
@@ -1552,3 +1718,4 @@ root.addEventListener('change', (e) => {
 window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (theme() === 'auto') render(); });
 
 render();
+syncOnOpen();
