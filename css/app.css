@@ -379,3 +379,14 @@ body:has(.setup.dark) { background: var(--hero); }
   body:has(.welcome), body:has(.setup) { padding-left: 0; }
   .setup-foot { max-width: 520px; }
 }
+
+/* One tick per habit */
+.habit-check { width: 100%; flex-direction: row; align-items: flex-start; gap: 14px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.habit-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.habit-check .count { margin-left: auto; padding-top: 3px; }
+.check { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; position: relative; margin-top: -1px; transition: background .12s, border-color .12s; }
+.habit-check:hover .check { border-color: var(--ink); }
+.habit-check[aria-pressed="true"] .check { background: var(--accent); border-color: var(--accent); }
+.habit-check[aria-pressed="true"] .check::after { content: ""; position: absolute; left: 8.5px; top: 4px; width: 6px; height: 12px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.habit-check[aria-pressed="true"] .habit-name { color: var(--muted); }
+.cell[data-state="small"] { background: var(--accent); }

@@ -93,7 +93,7 @@ export function buildSample() {
       const weekly = h.freq.type === 'weekly' ? (h.freq.times / 7) * 1.1 : 1;
       if (iso === SAMPLE_DATE && rand() < 0.5) continue; // today isn't finished yet
       const r = rand();
-      if (r < p * weekly) marks[h.id] = rand() < 0.25 ? 'small' : 'full';
+      if (r < p * weekly) marks[h.id] = 'full';
       else if (h.freq.type !== 'weekly' && r < p * weekly + 0.15) marks[h.id] = 'not';
     }
     const entry = { habits: marks };

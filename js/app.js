@@ -395,19 +395,18 @@ function journeyCard(s) {
   return monthCard(s) || weekCard() || homeCard() || signInCard(s);
 }
 
+// One tick per habit: you did it, or you didn't. Old "small" marks still count as done.
 function habitBlock(h, day, iso, stage) {
-  const v = markOf(state, iso, h.id);
-  const labels = h.kind === 'drop' ? ['Kept to it', 'Partly', 'Slipped'] : ['Done', 'A little', 'Missed'];
+  const done = isDone(markOf(state, iso, h.id));
   const weekly = h.freq?.type === 'weekly' ? `<span class="muted count">${weekCount(state, h, day)} of ${h.freq.times} this week</span>` : '';
-  return `<div class="habit">
-    <div class="habit-head"><div>
-      <div class="habit-name">${h.id === state.focusId ? '<i class="dot"></i>' : ''}${esc(h.title)}</div>
-      <div class="muted lvl">${esc(levelFor(h, stage))}${h.kind !== 'drop' && h.small && h.small !== levelFor(h, stage) ? ` · hard day: ${esc(h.small)}` : ''}</div>
-      ${h.niyyah ? `<div class="niyyah">${esc(h.niyyah)}</div>` : ''}
-    </div>${weekly}</div>
-    <div class="mark" role="group" aria-label="${esc(h.title)}">
-      ${['full', 'small', 'not'].map((k, i) => `<button data-action="mark" data-id="${h.id}" data-date="${iso}" data-v="${k}" ${pressed(v === k)}>${labels[i]}</button>`).join('')}
-    </div></div>`;
+  const small = h.kind !== 'drop' && h.small && h.small !== levelFor(h, stage) ? ` · hard day: ${esc(h.small)}` : '';
+  return `<button class="habit habit-check" data-action="mark" data-id="${h.id}" data-date="${iso}" data-v="full" ${pressed(done)} aria-label="${esc(h.title)}: ${done ? 'done' : 'not done'}">
+    <span class="check" aria-hidden="true"></span>
+    <span class="habit-text">
+      <span class="habit-name">${h.id === state.focusId ? '<i class="dot"></i>' : ''}${esc(h.title)}</span>
+      <span class="muted lvl">${h.kind === 'drop' ? 'Keep to: ' : ''}${esc(levelFor(h, stage))}${small}</span>
+      ${h.niyyah ? `<span class="niyyah">${esc(h.niyyah)}</span>` : ''}
+    </span>${weekly}</button>`;
 }
 
 function taskRow(t, showArea = false) {
@@ -432,7 +431,7 @@ function dashDay() {
   const iso = toISO(day);
   const s = season(day, off());
   const due = state.habits.filter((h) => dueOn(h, day, off()));
-  const score = due.reduce((a, h) => a + ({ full: 1, small: 0.5 }[markOf(state, iso, h.id)] || 0), 0);
+  const score = due.filter((h) => isDone(markOf(state, iso, h.id))).length;
   const progress = due.length ? Math.round((score / due.length) * 100) : 0;
   const focus = due.find((h) => h.id === state.focusId) || due[0];
 
@@ -546,7 +545,7 @@ function dashWeek() {
   return `${periodSwitch(`${shortDay(days[0])} – ${shortDay(days[6])}`, true)}
     ${header}
     ${sections || '<p class="muted">Nothing scheduled this week.</p>'}
-    <p class="muted fine">Tap a square to change it: done, a little, missed, then clear.</p>
+    <p class="muted fine">Tap a square to tick it, or tap again to untick.</p>
     ${tasks.length ? `<section class="section"><h2 class="h2">Due this week</h2>${tasks.map((t) => taskRow(t)).join('')}</section>` : ''}`;
 }
 
@@ -1059,9 +1058,7 @@ function rerender(scrollTop = false) {
 // ---------- actions ----------
 
 function cycleMark(id, iso) {
-  const order = [null, 'full', 'small', 'not'];
-  const cur = markOf(state, iso, id);
-  setPath(state, `log.${iso}.habits.${id}`, order[(order.indexOf(cur) + 1) % order.length]);
+  setPath(state, `log.${iso}.habits.${id}`, isDone(markOf(state, iso, id)) ? null : 'full');
 }
 
 function markSeen(key, days) {
@@ -1166,7 +1163,7 @@ const actions = {
 
   mark(el) {
     const { id, v, date } = el.dataset;
-    setPath(state, `log.${date}.habits.${id}`, markOf(state, date, id) === v ? null : v);
+    setPath(state, `log.${date}.habits.${id}`, isDone(markOf(state, date, id)) ? null : v);
     save(); rerender();
   },
   cell(el) { cycleMark(el.dataset.id, el.dataset.date); save(); rerender(); },
