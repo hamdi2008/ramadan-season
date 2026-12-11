@@ -79,6 +79,7 @@ export function cloudError(e) {
   if (/fetch|network|Failed to|Load failed|import/i.test(m)) return 'Couldn’t connect. Check your internet and try again.';
   if (/expired|invalid|token/i.test(m)) return 'That code didn’t work. Check it, or send a new one.';
   if (/rate|seconds|security purposes/i.test(m)) return 'Please wait a minute before asking for another code.';
+  if (/sending|smtp|confirmation email|magic link/i.test(m)) return 'The code email couldn’t be sent right now. Your season is still saved on this device. Please try again later.';
   if (/signed-out/.test(m)) return 'You’ve been signed out. Sign in again to keep saving.';
   return m || 'Something went wrong. Please try again.';
 }

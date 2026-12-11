@@ -422,3 +422,4 @@ body:has(.setup.dark) { background: var(--hero); }
 #your-data .small-label { margin-top: var(--s4); }
 .feedback-input { width: 100%; resize: vertical; font: inherit; margin: var(--s3) 0; }
 .sample .row-actions { display: flex; align-items: center; gap: var(--s2); }
+.welcome-tip { font-size: 13px; color: var(--hero-muted); background: rgba(255,255,255,.08); border-radius: 12px; padding: 10px 12px; margin: var(--s3) 0 0; }

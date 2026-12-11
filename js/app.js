@@ -49,6 +49,7 @@ let state = load();
 // ---------- saving ----------
 // Always saved on this device first. When signed in, a copy goes to the account a few seconds later.
 const ACCOUNT_KEY = 'ramadan-season:account';
+const LAST_EMAIL_KEY = 'ramadan-season:last-email';
 let account = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || 'null'); // { email, syncedAt }
 const storeAccount = () => (account ? localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account)) : localStorage.removeItem(ACCOUNT_KEY));
 let pushTimer = null;
@@ -94,7 +95,8 @@ async function syncOnOpen() {
       await pushNow();
     }
   } catch (e) {
-    if (/signed-out/.test(String(e?.message))) { account = null; storeAccount(); rerender(); }
+    // The session is gone (for example the browser cleared it). Remember the email so signing back in is quick.
+    if (/signed-out/.test(String(e?.message))) { localStorage.setItem(LAST_EMAIL_KEY, account.email); account = null; storeAccount(); rerender(); }
   }
 }
 if (autoStart(state, today())) save();
@@ -268,6 +270,7 @@ function setupWelcome() {
       ${seasonBar(now, true)}
       <button class="btn btn--primary btn--paper wide" data-action="setupNext">Set up my season</button>
       <p class="welcome-samples">See a sample: <button class="btn--text on-dark" data-action="enterSample" data-k="month">One month in</button> · <button class="btn--text on-dark" data-action="enterSample" data-k="sample">A full season</button></p>
+      ${isIOS() && !isInstalled() ? '<p class="welcome-tip">On iPhone? Add this to your home screen first (Share → Add to Home Screen) and set up there. Safari and the home-screen app keep separate copies.</p>' : ''}
       <p class="welcome-note">Private. No account needed. <button class="btn--text on-dark" data-action="signinStart" data-from="welcome">Already saved a season? Sign in</button></p>
     </div>
   </main>`;
@@ -453,9 +456,14 @@ function weekCard() {
 
 function homeCard() {
   if (demo || isInstalled() || hidden('home')) return '';
+  if (!installPrompt && !/iphone|ipad|ipod|android/i.test(navigator.userAgent) && !isIOS()) return '';
   let how;
   if (installPrompt) how = '<p>It opens like an app, and your phone keeps your season safe.</p>';
-  else if (isIOS()) how = '<p>It opens like an app, and your phone keeps your season safe.</p><ol class="jc-list"><li>Tap <b>Share</b> <span class="muted">(the square with an arrow)</span></li><li>Tap <b>Add to Home Screen</b></li></ol>';
+  else if (isIOS()) {
+    how = `<p>It opens like an app, with its own icon.</p><ol class="jc-list"><li>Tap <b>Share</b> <span class="muted">(the square with an arrow)</span></li><li>Tap <b>Add to Home Screen</b></li>
+      <li>Open it from your home screen and ${account ? `sign in with <b>${esc(account.email)}</b>` : 'sign in'}</li></ol>
+      <p class="muted">On iPhone, the home-screen app keeps its own copy, separate from Safari. ${account ? 'Signing in there brings your season across.' : 'Save your season first (My season → Settings → Your data), then sign in inside the new app to bring it across.'}</p>`;
+  }
   else how = '<p>It opens like an app, and your phone keeps your season safe.</p><ol class="jc-list"><li>Open your browser’s menu <span class="muted">(⋮)</span></li><li>Tap <b>Add to Home screen</b> or <b>Install app</b></li></ol>';
   return cardHtml({
     label: 'Keep it on your phone', title: 'Add Ramadan Season to your home screen', body: how,
@@ -1109,6 +1117,7 @@ function viewSettings() {
 
     <section class="section" id="your-data"><h2 class="h2">Your data</h2>
       ${demo ? '<p class="muted">The sample journey isn’t saved anywhere.</p>' : accountBlock()}
+      <p class="fine"><a href="privacy.html" class="muted">How your data is handled</a></p>
       <div class="small-label">Backup file</div>
       <div class="row-actions"><button class="btn" data-action="export">Back up</button>
         <label class="btn file-btn">Restore<input type="file" accept="application/json" data-change="import" hidden></label></div>
@@ -1318,6 +1327,7 @@ const actions = {
   async signOut() {
     if (pushTimer) await pushNow();
     await cloud.signOut();
+    localStorage.removeItem(LAST_EMAIL_KEY);
     account = null; storeAccount(); rerender();
   },
   async keepLocal() { ui.conflict = null; await pushNow(); rerender(); },
@@ -1592,9 +1602,11 @@ function signinForms() {
         <button class="btn btn--primary" ${si.step === 'checking' ? 'disabled' : ''}>${si.step === 'checking' ? 'Checking…' : 'Sign in'}</button></form>
       ${err}<p class="fine"><button class="btn--text muted" data-action="signinResend">Send a new code</button> · <button class="btn--text muted" data-action="signinStart" data-from="${si.from || 'settings'}">Use a different email</button></p>`;
   }
-  return `<form class="add-line" data-form="signin"><input class="input" name="text" type="email" autocomplete="email" placeholder="Your email" aria-label="Your email" value="${esc(si.email || '')}">
+  const last = si.email || localStorage.getItem(LAST_EMAIL_KEY) || '';
+  return `${isIOS() && !isInstalled() ? '<p class="muted fine">On iPhone, sign in inside the app on your home screen. Safari keeps a separate copy.</p>' : ''}
+    <form class="add-line" data-form="signin"><input class="input" name="text" type="email" autocomplete="email" placeholder="Your email" aria-label="Your email" value="${esc(last)}">
       <button class="btn btn--primary" ${si.step === 'sending' ? 'disabled' : ''}>${si.step === 'sending' ? 'Sending…' : 'Send code'}</button></form>
-    ${err}<p class="muted fine">No password. We only use your email to sign you in.</p>`;
+    ${err}<p class="muted fine">No password. We only use your email to sign you in. <a href="privacy.html">Privacy</a></p>`;
 }
 
 function seasonSummary(d) {
@@ -1621,14 +1633,16 @@ function accountBlock() {
           <div class="row-actions"><button class="btn btn--danger-fill" data-action="cloudDelete">Yes, delete it</button><button class="btn" data-action="eraseCancel">Cancel</button></div></div>`
         : '<button class="btn--text btn--danger fine" data-action="cloudDelete">Delete the saved copy</button>'}`;
   }
-  return `<div class="save-season"><b>Save your season</b>
-      <p class="muted">Right now it’s only on this device. Save it to keep it for next Ramadan, or to use it on your phone and computer.</p>
+  const wasSignedIn = localStorage.getItem(LAST_EMAIL_KEY);
+  return `<div class="save-season"><b>${wasSignedIn ? 'Sign in again' : 'Save your season'}</b>
+      <p class="muted">${wasSignedIn ? 'You were signed out on this device. Sign in to keep your season saved and in step with your other devices.' : 'Right now it’s only on this device. Save it to keep it for next Ramadan, or to use it on your phone and computer.'}</p>
       ${signinForms()}</div>`;
 }
 
 // After a code is accepted: bring the two seasons together.
 async function afterSignIn(email) {
   account = { email, syncedAt: null }; storeAccount();
+  localStorage.removeItem(LAST_EMAIL_KEY);
   const from = ui.signin?.from;
   ui.signin = null;
   let remote = null;
