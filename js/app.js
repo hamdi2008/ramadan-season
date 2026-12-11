@@ -397,12 +397,12 @@ function journeyCard(s) {
 
 function habitBlock(h, day, iso, stage) {
   const v = markOf(state, iso, h.id);
-  const labels = h.kind === 'drop' ? ['Kept to it', 'Partly', 'Not today'] : ['Full', 'Small', 'Not today'];
+  const labels = h.kind === 'drop' ? ['Kept to it', 'Partly', 'Slipped'] : ['Done', 'A little', 'Missed'];
   const weekly = h.freq?.type === 'weekly' ? `<span class="muted count">${weekCount(state, h, day)} of ${h.freq.times} this week</span>` : '';
   return `<div class="habit">
     <div class="habit-head"><div>
       <div class="habit-name">${h.id === state.focusId ? '<i class="dot"></i>' : ''}${esc(h.title)}</div>
-      <div class="muted lvl">${esc(levelFor(h, stage))}</div>
+      <div class="muted lvl">${esc(levelFor(h, stage))}${h.kind !== 'drop' && h.small && h.small !== levelFor(h, stage) ? ` · hard day: ${esc(h.small)}` : ''}</div>
       ${h.niyyah ? `<div class="niyyah">${esc(h.niyyah)}</div>` : ''}
     </div>${weekly}</div>
     <div class="mark" role="group" aria-label="${esc(h.title)}">
@@ -545,7 +545,7 @@ function dashWeek() {
   return `${periodSwitch(`${shortDay(days[0])} – ${shortDay(days[6])}`, true)}
     ${header}
     ${sections || '<p class="muted">Nothing scheduled this week.</p>'}
-    <p class="muted fine">Tap a square: full, small, not today, then clear.</p>
+    <p class="muted fine">Tap a square to change it: done, a little, missed, then clear.</p>
     ${tasks.length ? `<section class="section"><h2 class="h2">Due this week</h2>${tasks.map((t) => taskRow(t)).join('')}</section>` : ''}`;
 }
 
