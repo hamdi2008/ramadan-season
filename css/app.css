@@ -420,3 +420,5 @@ body:has(.setup.dark) { background: var(--hero); }
 .welcome-notice { background: rgba(255,255,255,.1); border-radius: 14px; padding: 12px 14px; margin: 0 0 var(--s4); }
 .welcome-note .btn--text { display: block; margin: 8px auto 0; text-decoration: underline; }
 #your-data .small-label { margin-top: var(--s4); }
+.feedback-input { width: 100%; resize: vertical; font: inherit; margin: var(--s3) 0; }
+.sample .row-actions { display: flex; align-items: center; gap: var(--s2); }

@@ -62,6 +62,12 @@ export async function removeSaved() {
   if (error) throw error;
 }
 
+// Feedback goes to a table only the app's owner can read. None of the person's season is sent.
+export async function sendFeedback(row) {
+  const { error } = await (await sb()).from('feedback').insert(row);
+  if (error) throw error;
+}
+
 export async function signOut() {
   try { await (await sb()).auth.signOut(); } catch { /* offline: the local session is cleared below */ }
   localStorage.removeItem('ramadan-season:auth');

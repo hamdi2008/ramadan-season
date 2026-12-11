@@ -202,7 +202,7 @@ function headline(s) {
 function sampleBanner() {
   if (!demo) return '';
   return `<div class="sample"><div><b>Sample journey</b><br><span class="muted">${SAMPLES[demo][2]} Nothing here is saved.</span></div>
-    <button class="btn" data-action="exitSample">Exit</button></div>`;
+    <span class="row-actions"><button class="btn--text" data-action="go" data-sub="feedback">Feedback</button><button class="btn" data-action="exitSample">Exit</button></span></div>`;
 }
 
 function pageHead(title, sub) {
@@ -504,7 +504,7 @@ function intentCard(s) {
 
 function journeyCard(s) {
   const near = nearRamadan(s);
-  return monthCard(s) || (near && intentCard(s)) || weekCard() || homeCard() || intentCard(s) || signInCard(s);
+  return monthCard(s) || (near && intentCard(s)) || weekCard() || homeCard() || intentCard(s) || signInCard(s) || feedbackCard();
 }
 
 // "Every day" adds nothing under a habit's name, so it isn't shown.
@@ -1179,7 +1179,7 @@ function nav() {
 
 const SUBS = {
   week: () => dashWeek(), month: () => dashMonth(), grow: () => dashSeason(),
-  recaps: viewRecaps, prepare: viewPrepare, measure: viewMeasure, settings: viewSettings,
+  recaps: viewRecaps, prepare: viewPrepare, measure: viewMeasure, settings: viewSettings, feedback: viewFeedback,
 };
 const SUB_TITLES = { week: 'This week', month: 'This month', grow: 'How it’s growing' };
 
@@ -1222,6 +1222,7 @@ function viewSeason() {
       ${s.phase === 'ramadan' || s.phase === 'shawwal' ? hubRow('prepare', 'Ramadan plans', 'Intention, duas, your Ramadan day') : hubRow('prepare', 'Getting ready', readyNote)}
       ${hubRow('measure', 'Measurements', state.measures.length ? `${plural(state.measures.length, 'number')} you’re tracking` : 'Track a number, like pages memorized')}
       ${hubRow('settings', 'Settings', 'Habits, life areas, your data')}
+      ${hubRow('feedback', 'Send feedback', 'An idea, a problem, or something you like')}
     </section>`;
 }
 
@@ -1326,6 +1327,19 @@ const actions = {
     ui.armed = null;
     try { await cloud.removeSaved(); await cloud.signOut(); account = null; storeAccount(); } catch (e) { account.error = cloud.cloudError(e); storeAccount(); }
     rerender();
+  },
+  feedbackKind(el) { ui.feedback.kind = el.dataset.k; rerender(); },
+  feedbackAgain() { ui.feedback = null; rerender(true); },
+  feedbackSend() {
+    const f = ui.feedback;
+    const message = f.message.trim();
+    if (!message) { f.error = 'Write a few words first.'; rerender(); return; }
+    Object.assign(f, { sending: true, error: null });
+    rerender();
+    const device = `${/iphone|ipad|android|mobile/i.test(navigator.userAgent) ? 'phone' : 'computer'} · ${isInstalled() ? 'home screen' : 'browser'} · ${window.innerWidth}px · ${navigator.userAgent}`.slice(0, 300);
+    cloud.sendFeedback({ kind: f.kind, message: message.slice(0, 3000), contact: f.contact.trim().slice(0, 200) || null, page: demo ? `sample:${demo}` : ui.tab, device })
+      .then(() => { ui.feedback = { sent: true }; markSeen('feedback'); rerender(true); })
+      .catch((e) => { Object.assign(f, { sending: false, error: cloud.cloudError(e) }); rerender(); });
   },
   enterSample(el) { switchMode(el.dataset.k || 'month'); },
   exitSample() { switchMode(false); },
@@ -1536,6 +1550,37 @@ const actions = {
   },
 };
 
+// ---------- feedback ----------
+
+const FEEDBACK_KINDS = [['love', 'Something I like'], ['idea', 'An idea'], ['problem', 'Something’s wrong'], ['other', 'Other']];
+
+function viewFeedback() {
+  const f = ui.feedback || (ui.feedback = { kind: 'idea', message: '', contact: account?.email || '' });
+  if (f.sent) {
+    return `${pageHead('Thank you', 'JazakAllahu khayran. Every message is read, and it helps make Ramadan Season better.')}
+      <div class="row-actions"><button class="btn btn--primary" data-action="feedbackAgain">Send another</button>
+      <button class="btn" data-action="tab" data-tab="today">Back to Today</button></div>`;
+  }
+  return `${pageHead('Send feedback', 'What’s working, what isn’t, and what you wish it did. A sentence is enough.')}
+    <div class="chips">${FEEDBACK_KINDS.map(([k, l]) => `<button class="chip" data-action="feedbackKind" data-k="${k}" ${pressed(f.kind === k)}>${l}</button>`).join('')}</div>
+    <textarea class="input feedback-input" data-fb="message" rows="6" placeholder="${f.kind === 'problem' ? 'What happened, and what did you expect?' : f.kind === 'love' ? 'What do you like about it?' : 'Tell us…'}" aria-label="Your feedback">${esc(f.message)}</textarea>
+    <label class="small-label">Your email, if you’d like a reply <span class="muted">(optional)</span>
+      <input class="input" type="email" data-fb="contact" value="${esc(f.contact)}" placeholder="you@example.com" autocomplete="email"></label>
+    ${f.error ? `<p class="overdue fine">${esc(f.error)}</p>` : ''}
+    <button class="btn btn--primary wide" data-action="feedbackSend" ${f.sending ? 'disabled' : ''}>${f.sending ? 'Sending…' : 'Send feedback'}</button>
+    <p class="muted fine">Only your message, the email you add here, and the kind of device you’re on are sent. Your habits and notes are not.</p>`;
+}
+
+// A gentle ask after a few days of real use, once.
+function feedbackCard() {
+  if (demo || hidden('feedback') || daysUsed() < 3) return '';
+  return cardHtml({
+    label: 'Help shape it', title: 'How is Ramadan Season working for you?',
+    body: '<p>It’s new, and your feedback decides what changes next. A sentence is enough.</p>',
+    buttons: [['Send feedback', 'go', 'data-sub="feedback" data-key="feedback"', true], ['Not now', 'snooze', 'data-key="feedback" data-days="7"']],
+  });
+}
+
 // ---------- sign-in ----------
 
 function signinForms() {
@@ -1681,7 +1726,8 @@ function onField(e) {
   const el = e.target;
   if (el.readOnly) return;
   const val = el.dataset.type === 'number' ? Number(el.value) : el.value;
-  if (el.dataset.bind) { setPath(state, el.dataset.bind, val); save(); }
+  if (el.dataset.fb && ui.feedback) ui.feedback[el.dataset.fb] = val;
+  else if (el.dataset.bind) { setPath(state, el.dataset.bind, val); save(); }
   else if (el.dataset.draft && ui.draft) {
     setPath(ui.draft, el.dataset.draft, val);
     root.querySelectorAll('[data-action="editSave"]').forEach((b) => { b.disabled = !ui.draft.title.trim(); });
