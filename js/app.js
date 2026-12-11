@@ -103,7 +103,7 @@ function applyTheme() {
   const t = theme();
   const night = t === 'night' || (t === 'auto' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = night ? 'night' : 'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#0f1a2e' : '#f6f2ea');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#0a0a0a' : '#ffffff');
 }
 
 // ---------- shared pieces ----------
@@ -458,7 +458,7 @@ function dashDay() {
   }).join('');
 
   const r = state.log[iso]?.reflection || {};
-  return `${periodSwitch(ui.shift === 0 ? `Today · ${formatDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}` : formatDay(day), ui.shift < 0)}
+  return `<div class="day-cols"><div class="day-main">${periodSwitch(ui.shift === 0 ? `Today · ${formatDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}` : formatDay(day), ui.shift < 0)}
     ${note && ui.shift === 0 ? `<div><div class="label">From last night</div><p class="quote">“${esc(note)}”</p></div>` : ''}
     ${focus ? `<div class="card card--focus"><div class="label gold"><i class="dot"></i>Today’s focus</div>
       <div class="focus-title">${esc(focus.title)}</div><div class="focus-level">${esc(levelFor(focus, s.stage))}</div>
@@ -467,13 +467,14 @@ function dashDay() {
     ${s.phase === 'ramadan' ? ramadanDayGrid() : ''}
     ${sections || '<p class="muted">Nothing scheduled for this day. Add habits in Settings.</p>'}
     ${nextPrep(s, horizon)}
+    </div><aside class="day-side">
     ${due.length ? `<div><div class="section-head"><span class="label">${ui.shift === 0 ? 'Today’s progress' : 'Progress'}</span><span class="pct">${progress}%</span></div>${bar(progress)}</div>` : ''}
     <section class="tonight">
       <h2 class="h2">${ui.shift < 0 ? 'Looking back' : 'Tonight'}</h2>
       <label>What worked?<textarea class="reflect" data-bind="log.${iso}.reflection.worked" rows="1" placeholder="A sentence is enough">${esc(r.worked)}</textarea></label>
       <label>What got in the way?<textarea class="reflect" data-bind="log.${iso}.reflection.blocked" rows="1" placeholder="No judgement">${esc(r.blocked)}</textarea></label>
       <label>One thing to do differently tomorrow<textarea class="reflect" data-bind="log.${iso}.reflection.tomorrow" rows="1" placeholder="You’ll see this tomorrow morning">${esc(r.tomorrow)}</textarea></label>
-    </section>`;
+    </section></aside></div>`;
 }
 
 function fastsCard(s, iso) {
@@ -982,7 +983,7 @@ const root = document.getElementById('app');
 
 function nav() {
   const tabs = [['today', 'Today'], ['season', 'My season']];
-  return `<nav class="tabs">${tabs.map(([k, label]) => `<button data-action="tab" data-tab="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav>`;
+  return `<nav class="tabs"><div class="brand">${APP_NAME}</div>${tabs.map(([k, label]) => `<button data-action="tab" data-tab="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav>`;
 }
 
 // ---------- my season ----------
@@ -1022,14 +1023,14 @@ function viewSeason() {
     left ? `${plural(left, 'fast')} to make up` : ''].filter(Boolean).join(' · ');
   return `${pageHead('My season', state.season.title || `Ramadan ${sy}`)}
     ${seasonBar(now)}
-    <section class="section">
+    <section class="section hub">
       ${hubRow('week', 'This week', wk.due ? `${wk.done} of ${wk.due} done so far` : 'Your habits, day by day')}
       ${hubRow('month', 'This month', mst.done ? `${mst.pct}% kept in ${esc(mo.label.split(' ')[0])}` : esc(mo.label))}
       ${hubRow('grow', 'How it’s growing', 'Each habit through Rajab, Shaʿban, Ramadan and Shawwal')}
       ${firstRecap ? hubRow('recaps', 'Recaps', 'Your weeks, months and seasons, looked back on')
         : `<div class="row link-row off"><span><b>Recaps</b><br><small class="muted">Your first recap comes after your first week</small></span></div>`}
     </section>
-    <section class="section">
+    <section class="section hub">
       ${s.phase === 'ramadan' || s.phase === 'shawwal' ? hubRow('prepare', 'Ramadan plans', 'Intention, duas, your Ramadan day') : hubRow('prepare', 'Getting ready', readyNote)}
       ${hubRow('measure', 'Measurements', state.measures.length ? `${plural(state.measures.length, 'number')} you’re tracking` : 'Track a number, like pages memorized')}
       ${hubRow('settings', 'Settings', 'Habits, life areas, your data')}
@@ -1043,7 +1044,7 @@ function render() {
     return;
   }
   const views = { today: viewToday, season: viewSeason };
-  root.innerHTML = `${sampleBanner()}<main class="screen">${(views[ui.tab] || viewToday)()}</main>${nav()}`;
+  root.innerHTML = `${sampleBanner()}<main class="screen screen--${ui.tab}${ui.sub ? '-sub' : ''}">${(views[ui.tab] || viewToday)()}</main>${nav()}`;
   root.querySelectorAll('textarea.reflect').forEach(autoGrow);
 }
 
