@@ -12,6 +12,7 @@ export function freshState() {
   return {
     v: 2,
     setupDone: false,
+    seen: {}, // journey cards the person has dismissed or acted on
     createdAt: null,
     season: { title: '', note: '' },
     areas: [],

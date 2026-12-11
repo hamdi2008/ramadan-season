@@ -306,3 +306,15 @@ body:has(.setup.dark) { background: #16233b; }
 .focus-list { margin-top: var(--s2); border-top: 1px solid var(--line); }
 .focus-list .row { align-items: center; }
 .ideas-toggle { align-self: flex-start; margin-top: var(--s3); color: var(--muted); text-decoration: underline; text-underline-offset: 3px; padding: 0; }
+
+/* ---------- journey: two tabs, My season hub, one card at a time on Today ---------- */
+.tabs { grid-template-columns: repeat(2, 1fr); }
+.tabs button { font-size: 14px; }
+.card--journey { display: flex; flex-direction: column; gap: 10px; border-color: var(--gold); background: var(--gold-soft); }
+.card--journey .label { color: var(--gold-ink, var(--ink)); }
+.jc-title { font-family: var(--serif, Georgia, serif); font-size: 20px; line-height: 1.25; }
+.jc-body p { margin: 0; }
+.jc-list { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.card--journey .row-actions { flex-wrap: wrap; }
+.back-link { align-self: flex-start; padding: 0; margin-bottom: -8px; color: var(--muted); }
+.link-row.off { cursor: default; }

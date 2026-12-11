@@ -46,7 +46,7 @@ const save = () => { if (!demo) localStorage.setItem(KEY, JSON.stringify(state))
 if (autoStart(state, today())) save();
 
 const ui = {
-  tab: 'today', period: 'today', shift: 0, recap: 'week', rshift: 0,
+  tab: 'today', sub: null, shift: 0, recap: 'week', rshift: 0,
   step: 0, s: null, edit: null, draft: null, armed: null, mMenu: null, planEdit: false,
 };
 const off = () => Number(state.settings.offset) || 0;
@@ -283,9 +283,7 @@ function setupIntention() {
 // ---------- today ----------
 
 function periodSwitch(label, canNext) {
-  const tabs = [['today', 'Today'], ['week', 'Week'], ['month', 'Month'], ['season', 'Season']];
-  return `<div class="seg">${tabs.map(([k, l]) => `<button data-action="period" data-p="${k}" ${pressed(ui.period === k)}>${l}</button>`).join('')}</div>
-    <div class="date-nav">
+  return `<div class="date-nav">
       <button class="arrow" data-action="shift" data-d="-1" aria-label="Previous">←</button>
       <span>${esc(label)}${ui.shift !== 0 ? ' <button class="btn--text now-link" data-action="shiftReset">Now</button>' : ''}</span>
       <button class="arrow" data-action="shift" data-d="1" ${canNext ? '' : 'disabled'} aria-label="Next">→</button>
@@ -296,14 +294,105 @@ function viewToday() {
   const now = today();
   const s = season(now, off());
   const [title, sub] = headline(s);
-  const views = { today: dashDay, week: dashWeek, month: dashMonth, season: dashSeason };
   return `<header class="today-head">
       <div class="meta"><span>${esc(s.hijriText)}</span><span>${esc(seasonDayText(now))}</span></div>
       <h1 class="display">${esc(title)}</h1>
       <p class="muted sub">${esc(sub)}</p>
       ${seasonBar(now)}
     </header>
-    ${views[ui.period]()}`;
+    ${ui.shift === 0 ? journeyCard(s) : ''}
+    ${dashDay()}`;
+}
+
+// ---------- journey cards ----------
+// Today shows at most one of these at a time, at the moment it makes sense.
+
+const isInstalled = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; if (state.setupDone) rerender(); });
+window.addEventListener('appinstalled', () => { state.seen.home = 'done'; save(); rerender(); });
+
+// A card is hidden when it was acted on ('done') or snoozed until a later date.
+const hidden = (key) => { const v = state.seen?.[key]; return v === 'done' || (v && v > todayIso()); };
+const daysUsed = () => (state.createdAt ? daysBetween(fromISO(state.createdAt), today()) : 0);
+
+function cardHtml({ label, title, body, buttons }) {
+  return `<div class="card card--journey"><div class="label">${label}</div>
+    <div class="jc-title">${title}</div>${body ? `<div class="jc-body">${body}</div>` : ''}
+    <div class="row-actions">${buttons.map(([text, action, attrs = '', primary = false]) => `<button class="btn ${primary ? 'btn--primary' : ''}" data-action="${action}" ${attrs}>${text}</button>`).join('')}</div></div>`;
+}
+
+function monthCard(s) {
+  if (!['rajab', 'shaban', 'ramadan', 'shawwal'].includes(s.phase)) return '';
+  const start = s.range[s.phase];
+  const key = `month:${toISO(start)}`;
+  if (daysBetween(start, today()) > 6 || hidden(key)) return '';
+  const got = (text = 'Got it') => [text, 'seen', `data-key="${key}"`, true];
+  if (s.phase === 'rajab') {
+    return cardHtml({ label: 'A new month', title: 'Rajab has begun', body: '<p>Plant the seeds. Start small and keep it steady. Ramadan is two months away.</p>', buttons: [got()] });
+  }
+  if (s.phase === 'shaban') {
+    const ups = state.habits.filter((h) => (h.status || 'active') === 'active' && levelFor(h, 'shaban') && levelFor(h, 'shaban') !== levelFor(h, 'rajab')).slice(0, 4);
+    return cardHtml({
+      label: 'A new month', title: 'Shaʿban has begun',
+      body: `<p>Time to step up, and to get your life ready for Ramadan.</p>${ups.length ? `<ul class="jc-list">${ups.map((h) => `<li><b>${esc(h.title)}</b> <span class="muted">${esc(levelFor(h, 'rajab') || 'Rest')} → ${esc(levelFor(h, 'shaban'))}</span></li>`).join('')}</ul>` : ''}`,
+      buttons: [got()],
+    });
+  }
+  if (s.phase === 'ramadan') {
+    return cardHtml({ label: 'Ramadan Mubarak', title: 'This is what you prepared for', body: '<p>Your habits are at their Ramadan level now. Small days still count.</p>', buttons: [got('Bismillah')] });
+  }
+  return cardHtml({
+    label: 'Eid Mubarak', title: 'Choose what to keep',
+    body: '<p>A small habit kept all year beats a big one dropped. Pick one or two to carry on, and pause the rest.</p>',
+    buttons: [['Choose what to keep', 'go', `data-sub="settings" data-key="${key}"`, true], ['See my season', 'go', `data-sub="recaps" data-recap="season" data-key="${key}"`]],
+  });
+}
+
+function weekCard() {
+  const dow = today().getDay();
+  if (![0, 1, 2].includes(dow)) return '';
+  const shift = dow === 0 ? 0 : -1; // Sunday looks at this week, Monday and Tuesday at last week
+  const start = addDays(mondayOf(today()), shift * 7);
+  const key = `week:${toISO(start)}`;
+  if (hidden(key) || (state.createdAt && state.createdAt > toISO(addDays(start, 4)))) return '';
+  const st = periodStats(state, start, addDays(start, 6), today());
+  if (!st.due) return '';
+  const best = [...st.rows].sort((a, b) => b.pct - a.pct)[0];
+  return cardHtml({
+    label: shift === 0 ? 'End of the week' : 'Last week',
+    title: 'Look back on your week',
+    body: `<p>${st.done ? `You kept ${st.pct}% of your habits.${best && st.rows.length > 1 ? ` Strongest: ${esc(best.h.title)}.` : ''}` : 'This week didn’t go to plan, and that’s okay.'} Take a minute to see what worked and what to change.</p>`,
+    buttons: [['Look back', 'go', `data-sub="recaps" data-recap="week" data-rshift="${shift}" data-key="${key}"`, true], ['Not now', 'seen', `data-key="${key}"`]],
+  });
+}
+
+function homeCard() {
+  if (demo || isInstalled() || hidden('home')) return '';
+  let how;
+  if (installPrompt) how = '<p>It opens like an app, and your phone keeps your season safe.</p>';
+  else if (isIOS()) how = '<p>It opens like an app, and your phone keeps your season safe.</p><ol class="jc-list"><li>Tap <b>Share</b> <span class="muted">(the square with an arrow)</span></li><li>Tap <b>Add to Home Screen</b></li></ol>';
+  else how = '<p>It opens like an app, and your phone keeps your season safe.</p><ol class="jc-list"><li>Open your browser’s menu <span class="muted">(⋮)</span></li><li>Tap <b>Add to Home screen</b> or <b>Install app</b></li></ol>';
+  return cardHtml({
+    label: 'Keep it on your phone', title: 'Add Ramadan Season to your home screen', body: how,
+    buttons: installPrompt
+      ? [['Add to home screen', 'install', '', true], ['Later', 'snooze', 'data-key="home" data-days="3"']]
+      : [['I’ve done it', 'seen', 'data-key="home"', true], ['Later', 'snooze', 'data-key="home" data-days="3"']],
+  });
+}
+
+function signInCard(s) {
+  if (demo || state.account || hidden('signin') || (daysUsed() < 14 && s.phase !== 'shawwal')) return '';
+  return cardHtml({
+    label: 'Keep your seasons safe', title: 'Save your season for next Ramadan',
+    body: '<p>Right now your season is only on this phone. Save it, and it will be here next year, even on a new phone.</p>',
+    buttons: [['Save my season', 'go', 'data-sub="settings" data-scroll="your-data" data-key="signin" data-days="30"', true], ['Later', 'snooze', 'data-key="signin" data-days="30"']],
+  });
+}
+
+function journeyCard(s) {
+  return monthCard(s) || weekCard() || homeCard() || signInCard(s);
 }
 
 function habitBlock(h, day, iso, stage) {
@@ -416,7 +505,7 @@ function nextPrep(s, horizon) {
   if (!open.length || open.some((t) => t.due <= horizon)) return '';
   const next = open[0];
   return `<section class="section"><div class="section-head"><h2 class="h2">Get ready</h2>
-      <button class="btn--text muted" data-action="tab" data-tab="prepare">${state.tasks.length - open.length} of ${state.tasks.length} done →</button></div>
+      <button class="btn--text muted" data-action="go" data-sub="prepare">${state.tasks.length - open.length} of ${state.tasks.length} done →</button></div>
     ${taskRow(next)}</section>`;
 }
 
@@ -523,7 +612,7 @@ function viewPrepare() {
   const sorted = [...state.tasks].sort((a, b) => (a.done - b.done) || (a.due < b.due ? -1 : 1));
   const left = Math.max(0, owed - made.length);
   const sub = s.phase === 'ramadan' || s.phase === 'shawwal' ? 'Your preparation, kept for next year.' : `${plural(s.daysToRamadan, 'day')} until Ramadan.`;
-  return `${pageHead('Prepare', sub)}
+  return `${pageHead(s.phase === 'ramadan' || s.phase === 'shawwal' ? 'Ramadan plans' : 'Getting ready', sub)}
     <section class="section"><div class="section-head"><h2 class="h2">Get ready</h2><span class="muted">${state.tasks.filter((t) => t.done).length} of ${state.tasks.length}</span></div>
       ${sorted.map((t) => taskRow(t, true)).join('')}
       <details class="add-more"><summary>+ Add a task</summary>
@@ -619,7 +708,7 @@ function viewMeasure() {
   }).join('');
   const have = new Set(state.measures.map((m) => m.name));
   const sugg = MEASURE_SUGGESTIONS.filter((x) => !have.has(x.name));
-  return `${pageHead('Measure', 'The numbers you want to move, and how they’ve moved.')}
+  return `${pageHead('Measurements', 'The numbers you want to move, and how they’ve moved.')}
     ${groups || '<p class="muted">Nothing measured yet. Add something that matters to you, like how much Quran you’ve memorized.</p>'}
     <section class="section"><h2 class="h2">Add a measurement</h2>
       ${sugg.length ? `<div class="chips">${sugg.map((x) => `<button class="chip" data-action="mSuggest" data-name="${esc(x.name)}">+ ${esc(x.name)}</button>`).join('')}</div>` : ''}
@@ -837,8 +926,9 @@ function viewSettings() {
       <div class="seg">${[['light', 'Light'], ['night', 'Night'], ['auto', 'Automatic']].map(([v, l]) => `<button data-action="setTheme" data-v="${v}" ${pressed(t === v)}>${l}</button>`).join('')}</div>
     </section>
 
-    <section class="section"><h2 class="h2">Your data</h2>
+    <section class="section" id="your-data"><h2 class="h2">Your data</h2>
       <p class="muted">Saved only on this phone. Back it up so next Ramadan can build on this one.</p>
+      ${demo ? '' : '<p class="muted fine">Saving your season with an email sign-in is coming soon. Until then, keep a backup file somewhere safe, like your email or cloud drive.</p>'}
       <div class="row-actions"><button class="btn" data-action="export">Back up</button>
         <label class="btn file-btn">Restore<input type="file" accept="application/json" data-change="import" hidden></label></div>
       <button class="row link-row" data-action="${demo ? 'exitSample' : 'enterSample'}"><span><b>${demo ? 'Exit the sample journey' : 'Sample journey'}</b><br><small class="muted">Two seasons of made-up data, to see the whole idea.</small></span><span class="muted">›</span></button>
@@ -891,8 +981,59 @@ function habitEditor() {
 const root = document.getElementById('app');
 
 function nav() {
-  const tabs = [['today', 'Today'], ['prepare', 'Prepare'], ['measure', 'Measure'], ['recaps', 'Recaps'], ['settings', 'Settings']];
+  const tabs = [['today', 'Today'], ['season', 'My season']];
   return `<nav class="tabs">${tabs.map(([k, label]) => `<button data-action="tab" data-tab="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav>`;
+}
+
+// ---------- my season ----------
+// One place for everything that isn't today. Each part opens as its own page.
+
+const SUBS = {
+  week: () => dashWeek(), month: () => dashMonth(), grow: () => dashSeason(),
+  recaps: viewRecaps, prepare: viewPrepare, measure: viewMeasure, settings: viewSettings,
+};
+const SUB_TITLES = { week: 'This week', month: 'This month', grow: 'How it’s growing' };
+
+function backLink() {
+  return `<button class="btn--text back-link" data-action="tab" data-tab="season">← My season</button>`;
+}
+
+function hubRow(sub, title, note, extra = '') {
+  return `<button class="row link-row" data-action="go" data-sub="${sub}" ${extra}><span><b>${esc(title)}</b>${note ? `<br><small class="muted">${note}</small>` : ''}</span><span class="muted">›</span></button>`;
+}
+
+function viewSeason() {
+  if (ui.sub && !(ui.sub === 'settings' && ui.edit)) {
+    const head = SUB_TITLES[ui.sub] ? pageHead(SUB_TITLES[ui.sub]) : '';
+    return `${backLink()}${head}${SUBS[ui.sub]()}`;
+  }
+  if (ui.sub === 'settings') return viewSettings();
+  const now = today();
+  const s = season(now, off());
+  const sy = seasonYearOf(now, off());
+  const mon = mondayOf(now);
+  const wk = periodStats(state, mon, addDays(mon, 6), now);
+  const mo = monthRange(now, off());
+  const mst = periodStats(state, mo.start, mo.end, now);
+  const doneTasks = state.tasks.filter((t) => t.done).length;
+  const left = Math.max(0, state.fasts.owed - state.fasts.made.length);
+  const firstRecap = demo || daysUsed() >= 6;
+  const readyNote = [state.tasks.length ? `${doneTasks} of ${state.tasks.length} tasks done` : 'Tasks, make-up fasts, duas',
+    left ? `${plural(left, 'fast')} to make up` : ''].filter(Boolean).join(' · ');
+  return `${pageHead('My season', state.season.title || `Ramadan ${sy}`)}
+    ${seasonBar(now)}
+    <section class="section">
+      ${hubRow('week', 'This week', wk.due ? `${wk.done} of ${wk.due} done so far` : 'Your habits, day by day')}
+      ${hubRow('month', 'This month', mst.done ? `${mst.pct}% kept in ${esc(mo.label.split(' ')[0])}` : esc(mo.label))}
+      ${hubRow('grow', 'How it’s growing', 'Each habit through Rajab, Shaʿban, Ramadan and Shawwal')}
+      ${firstRecap ? hubRow('recaps', 'Recaps', 'Your weeks, months and seasons, looked back on')
+        : `<div class="row link-row off"><span><b>Recaps</b><br><small class="muted">Your first recap comes after your first week</small></span></div>`}
+    </section>
+    <section class="section">
+      ${s.phase === 'ramadan' || s.phase === 'shawwal' ? hubRow('prepare', 'Ramadan plans', 'Intention, duas, your Ramadan day') : hubRow('prepare', 'Getting ready', readyNote)}
+      ${hubRow('measure', 'Measurements', state.measures.length ? `${plural(state.measures.length, 'number')} you’re tracking` : 'Track a number, like pages memorized')}
+      ${hubRow('settings', 'Settings', 'Habits, life areas, your data')}
+    </section>`;
 }
 
 function render() {
@@ -901,8 +1042,8 @@ function render() {
     root.innerHTML = viewSetup();
     return;
   }
-  const views = { today: viewToday, prepare: viewPrepare, measure: viewMeasure, recaps: viewRecaps, settings: viewSettings };
-  root.innerHTML = `${sampleBanner()}<main class="screen">${views[ui.tab]()}</main>${nav()}`;
+  const views = { today: viewToday, season: viewSeason };
+  root.innerHTML = `${sampleBanner()}<main class="screen">${(views[ui.tab] || viewToday)()}</main>${nav()}`;
   root.querySelectorAll('textarea.reflect').forEach(autoGrow);
 }
 
@@ -922,20 +1063,44 @@ function cycleMark(id, iso) {
   setPath(state, `log.${iso}.habits.${id}`, order[(order.indexOf(cur) + 1) % order.length]);
 }
 
+function markSeen(key, days) {
+  state.seen = state.seen || {};
+  state.seen[key] = days ? toISO(addDays(today(), Number(days))) : 'done';
+  save();
+}
+
 function switchMode(toSample) {
   demo = toSample;
   if (toSample) localStorage.setItem(MODE_KEY, 'sample');
   else localStorage.removeItem(MODE_KEY);
   state = load();
   autoStart(state, today());
-  Object.assign(ui, { tab: 'today', period: 'today', shift: 0, recap: 'week', rshift: 0, step: 0, s: null, edit: null, draft: null, armed: null, mMenu: null });
+  Object.assign(ui, { tab: 'today', sub: null, shift: 0, recap: 'week', rshift: 0, step: 0, s: null, edit: null, draft: null, armed: null, mMenu: null });
   rerender(true);
 }
 
 const actions = {
-  tab(el) { Object.assign(ui, { tab: el.dataset.tab, shift: 0, edit: null, armed: null, mMenu: null }); rerender(true); },
-  period(el) { ui.period = el.dataset.p; ui.shift = 0; rerender(); },
-  shift(el) { ui.shift += Number(el.dataset.d); if (ui.period === 'today') ui.shift = Math.min(0, ui.shift); rerender(); },
+  tab(el) { Object.assign(ui, { tab: el.dataset.tab, sub: el.dataset.sub || null, shift: 0, edit: null, armed: null, mMenu: null }); rerender(true); },
+  // Opens a page inside My season. From a journey card it also marks the card as seen.
+  go(el) {
+    const { sub, key, days, recap, rshift, scroll } = el.dataset;
+    if (key) markSeen(key, days);
+    Object.assign(ui, { tab: 'season', sub, shift: 0, edit: null, armed: null, mMenu: null });
+    if (recap) Object.assign(ui, { recap, rshift: Number(rshift) || 0 });
+    rerender(true);
+    if (scroll) document.getElementById(scroll)?.scrollIntoView({ block: 'start' });
+  },
+  seen(el) { markSeen(el.dataset.key); rerender(); },
+  snooze(el) { markSeen(el.dataset.key, el.dataset.days); rerender(); },
+  async install() {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    installPrompt = null;
+    if (outcome === 'accepted') markSeen('home');
+    rerender();
+  },
+  shift(el) { ui.shift += Number(el.dataset.d); if (ui.tab === 'today') ui.shift = Math.min(0, ui.shift); rerender(); },
   shiftReset() { ui.shift = 0; rerender(); },
   recap(el) { ui.recap = el.dataset.k; ui.rshift = 0; rerender(); },
   rshift(el) { ui.rshift += Number(el.dataset.d); rerender(); },
@@ -1135,7 +1300,7 @@ const actions = {
     if (ui.armed !== 'erase') { ui.armed = 'erase'; rerender(); root.querySelector('.erase-confirm')?.scrollIntoView({ block: 'center' }); return; }
     localStorage.removeItem(KEY);
     state = load();
-    Object.assign(ui, { tab: 'today', period: 'today', shift: 0, step: 0, s: null, armed: null });
+    Object.assign(ui, { tab: 'today', sub: null, shift: 0, step: 0, s: null, armed: null });
     rerender(true);
   },
 };

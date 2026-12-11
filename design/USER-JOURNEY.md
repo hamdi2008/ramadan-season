@@ -39,8 +39,13 @@ Everything else appears only when the journey reaches it.
 
 ## What changes from the current app
 
-- Five tabs become two: **Today** and **My season**.
-- Prepare folds into Today until Ramadan.
-- Recaps appear once there is something to recap.
-- Measures move into the weekly look-back.
-- New: the home-screen card, the weekly look-back card, the new-month card, the optional sign-in, and the Shawwal "what to keep" step.
+Done (first pass):
+- Five tabs became two: **Today** and **My season**. My season is a list of pages: This week, This month, How it's growing, Recaps, Getting ready, Measurements, Settings.
+- Today lost the Day/Week/Month/Season switch. Getting-ready tasks due soon already show there.
+- Recaps open after the first week.
+- Today shows **at most one card at a time**, in this order: new month, week look-back (Sunday to Tuesday), add to home screen, keep your seasons safe (after 14 days, or in Shawwal).
+- The Shawwal card leads to "choose what to keep" and to the season recap.
+
+Still to do:
+- Email-link sign-in with Supabase (the card currently leads to Back up).
+- Measures inside the weekly look-back.
