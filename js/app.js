@@ -8,6 +8,7 @@ import {
   habitStats, periodStats, sortedEntries, measureChange, formatValue,
 } from './model.js';
 import { buildSample, SAMPLE_DATE } from './sample.js';
+import { buildMonthSample, MONTH_DATE } from './sample-month.js';
 
 export const APP_NAME = 'Ramadan Season';
 
@@ -19,10 +20,12 @@ const theme = () => localStorage.getItem(THEME_KEY) || 'auto';
 
 // ?date=YYYY-MM-DD pretends today is another day (for testing).
 const params = new URLSearchParams(location.search);
-let demo = localStorage.getItem(MODE_KEY) === 'sample';
+// Which sample journey is open: 'sample' (a full season) or 'month' (one month in). False for your own data.
+const SAMPLES = { sample: [buildSample, SAMPLE_DATE, 'Amina, on 26 Ramadan, in her second season.'], month: [buildMonthSample, MONTH_DATE, 'Bilal, one month in, on 2 Shaʿban.'] };
+let demo = SAMPLES[localStorage.getItem(MODE_KEY)] ? localStorage.getItem(MODE_KEY) : false;
 
 function today() {
-  if (demo) return fromISO(SAMPLE_DATE);
+  if (demo) return fromISO(SAMPLES[demo][1]);
   if (params.get('date')) return fromISO(params.get('date'));
   return addDays(new Date(), 0);
 }
@@ -30,7 +33,7 @@ const todayIso = () => toISO(today());
 
 // The sample journey is rebuilt every time and never saved.
 function load() {
-  if (demo) return buildSample();
+  if (demo) return SAMPLES[demo][0]();
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
@@ -144,7 +147,7 @@ function headline(s) {
 
 function sampleBanner() {
   if (!demo) return '';
-  return `<div class="sample"><div><b>Sample journey</b><br><span class="muted">Amina, on 26 Ramadan. Nothing here is saved.</span></div>
+  return `<div class="sample"><div><b>Sample journey</b><br><span class="muted">${SAMPLES[demo][2]} Nothing here is saved.</span></div>
     <button class="btn" data-action="exitSample">Exit</button></div>`;
 }
 
@@ -195,7 +198,7 @@ function setupWelcome() {
       <p class="welcome-line">Prepare in Rajab and Shaʿban, give Ramadan your best, and keep what you built. You choose what matters to you.</p>
       ${seasonBar(now, true)}
       <button class="btn btn--primary btn--paper wide" data-action="setupNext">Set up my season</button>
-      <button class="btn btn--text on-dark" data-action="enterSample">See a sample journey</button>
+      <p class="welcome-samples">See a sample: <button class="btn--text on-dark" data-action="enterSample" data-k="month">One month in</button> · <button class="btn--text on-dark" data-action="enterSample" data-k="sample">A full season</button></p>
       <p class="welcome-note">Private. No account. Stays on this phone.</p>
     </div>
   </main>`;
@@ -412,7 +415,7 @@ function habitBlock(h, day, iso, stage) {
 function taskRow(t, showArea = false) {
   return `<div class="row task ${t.done ? 'done' : ''}">
     <button class="taskcheck" data-action="taskToggle" data-id="${t.id}" ${pressed(t.done)} aria-label="Done"><span class="box"></span>
-      <span class="task-text">${esc(t.text)}${showArea ? `<small>${esc(areaName(t.areaId))}</small>` : ''}</span></button>
+      <span class="task-text">${esc(t.text)}${showArea && t.areaId ? `<small>${esc(areaName(t.areaId))}</small>` : ''}</span></button>
     <span class="due">${t.done ? 'Done' : dueText(t.due)}</span>
     ${showArea ? `<button class="btn--text x" data-action="taskRemove" data-id="${t.id}" aria-label="Remove">×</button>` : ''}
   </div>`;
@@ -456,6 +459,8 @@ function dashDay() {
     </section>`;
   }).join('');
 
+  // Tasks you wrote yourself have no life area: they show here when they're due soon.
+  const loose = state.tasks.filter((t) => !state.areas.some((a) => a.id === t.areaId) && ((!t.done && t.due <= horizon) || (t.done && t.doneAt === iso)));
   const r = state.log[iso]?.reflection || {};
   return `<div class="day-cols"><div class="day-main">${periodSwitch(ui.shift === 0 ? `Today · ${formatDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}` : formatDay(day), ui.shift < 0)}
     ${note && ui.shift === 0 ? `<div><div class="label">From last night</div><p class="quote">“${esc(note)}”</p></div>` : ''}
@@ -465,6 +470,7 @@ function dashDay() {
     ${fastsCard(s, iso)}
     ${s.phase === 'ramadan' ? ramadanDayGrid() : ''}
     ${sections || '<p class="muted">Nothing scheduled for this day. Add habits in Settings.</p>'}
+    ${loose.length ? `<section class="section"><div class="section-head"><h2 class="h2">Get ready</h2></div>${loose.map((t) => taskRow(t)).join('')}</section>` : ''}
     ${nextPrep(s, horizon)}
     </div><aside class="day-side">
     ${due.length ? `<div><div class="section-head"><span class="label">${ui.shift === 0 ? 'Today’s progress' : 'Progress'}</span><span class="pct">${progress}%</span></div>${bar(progress)}</div>` : ''}
@@ -931,7 +937,9 @@ function viewSettings() {
       ${demo ? '' : '<p class="muted fine">Saving your season with an email sign-in is coming soon. Until then, keep a backup file somewhere safe, like your email or cloud drive.</p>'}
       <div class="row-actions"><button class="btn" data-action="export">Back up</button>
         <label class="btn file-btn">Restore<input type="file" accept="application/json" data-change="import" hidden></label></div>
-      <button class="row link-row" data-action="${demo ? 'exitSample' : 'enterSample'}"><span><b>${demo ? 'Exit the sample journey' : 'Sample journey'}</b><br><small class="muted">Two seasons of made-up data, to see the whole idea.</small></span><span class="muted">›</span></button>
+      ${demo ? '<button class="row link-row" data-action="exitSample"><span><b>Exit the sample journey</b><br><small class="muted">Back to your own season.</small></span><span class="muted">›</span></button>'
+        : `<button class="row link-row" data-action="enterSample" data-k="month"><span><b>Sample: one month in</b><br><small class="muted">What a season looks like after a month of use.</small></span><span class="muted">›</span></button>
+      <button class="row link-row" data-action="enterSample" data-k="sample"><span><b>Sample: a full season</b><br><small class="muted">Two seasons of made-up data, up to the last ten nights.</small></span><span class="muted">›</span></button>`}
       ${demo ? '<p class="muted fine">The sample journey isn’t saved. Exit it to get back to your own season.</p>' : ui.armed === 'erase'
         ? `<div class="erase-confirm"><b>Erase everything?</b><p>This deletes all your data on this phone and starts setup again. It can’t be undone, so back up first if you want to keep it.</p>
           <div class="row-actions"><button class="btn btn--danger-fill" data-action="erase">Yes, erase everything</button><button class="btn" data-action="eraseCancel">Cancel</button></div></div>`
@@ -1067,9 +1075,9 @@ function markSeen(key, days) {
   save();
 }
 
-function switchMode(toSample) {
-  demo = toSample;
-  if (toSample) localStorage.setItem(MODE_KEY, 'sample');
+function switchMode(kind) {
+  demo = SAMPLES[kind] ? kind : false;
+  if (demo) localStorage.setItem(MODE_KEY, demo);
   else localStorage.removeItem(MODE_KEY);
   state = load();
   autoStart(state, today());
@@ -1103,7 +1111,7 @@ const actions = {
   recap(el) { ui.recap = el.dataset.k; ui.rshift = 0; rerender(); },
   rshift(el) { ui.rshift += Number(el.dataset.d); rerender(); },
 
-  enterSample() { switchMode(true); },
+  enterSample(el) { switchMode(el.dataset.k || 'month'); },
   exitSample() { switchMode(false); },
   setupNext() { ui.step++; rerender(true); },
   setupBack() { ui.step = Math.max(0, ui.step - 1); rerender(true); },
@@ -1146,7 +1154,7 @@ const actions = {
     ];
     state.focusId = state.habits[0]?.id || null;
     state.fasts = { owed: d.extras.has('fasts') ? d.owed : 0, made: [] };
-    const ownTask = (x) => ({ id: uid(), areaId: areas[0].id, text: x.text, suggested: false, done: false, doneAt: null, due: dueFromChoice('before') });
+    const ownTask = (x) => ({ id: uid(), areaId: null, text: x.text, suggested: false, done: false, doneAt: null, due: dueFromChoice('before') });
     state.tasks = [
       ...(d.extras.has('prep') ? [...prepTasksFor(areas, today(), off(), PREP_TASKS.filter((t) => d.preps.has(t.id))), ...d.prepOwn.map(ownTask)] : []),
       ...(d.extras.has('other') ? d.otherOwn.map(ownTask) : []),
