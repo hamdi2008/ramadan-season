@@ -10,7 +10,7 @@ import {
 import { buildSample, SAMPLE_DATE } from './sample.js';
 import { buildMonthSample, MONTH_DATE } from './sample-month.js';
 import * as cloud from './cloud.js';
-import { track, trackOnce, isNew } from './track.js';
+import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js';
 
 export const APP_NAME = 'Ramadan Season';
 
@@ -86,8 +86,18 @@ function adopt(remote) {
 }
 
 // On opening the app: the newer of the two wins, so a phone and a laptop stay in step.
+// The app's owner is never counted: checked once per device after signing in.
+function markOwner() {
+  if (!account || localStorage.getItem(OWNER_KEY)) return;
+  cloud.isAdmin().then((yes) => {
+    localStorage.setItem(OWNER_KEY, yes ? 'yes' : 'no');
+    if (yes) localStorage.setItem(NO_COUNT_KEY, '1');
+  }).catch(() => {});
+}
+
 async function syncOnOpen() {
   if (!account || demo) return;
+  markOwner();
   try {
     const remote = await cloud.pull();
     if (remote?.data && (!state.setupDone || (remote.data.savedAt || '') > (state.savedAt || ''))) {
@@ -1657,6 +1667,8 @@ async function afterSignIn(email) {
   localStorage.removeItem(LAST_EMAIL_KEY);
   const from = ui.signin?.from;
   ui.signin = null;
+  localStorage.removeItem(OWNER_KEY);
+  markOwner();
   track('signin', from === 'welcome' ? 'from welcome' : 'from settings');
   let remote = null;
   try { remote = await cloud.pull(); } catch (e) { account.error = cloud.cloudError(e); storeAccount(); }

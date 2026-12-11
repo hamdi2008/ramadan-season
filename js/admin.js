@@ -1,7 +1,7 @@
 // The owner's admin page: anonymous counts and feedback. The database only gives this
 // data to accounts listed as admins, so the page itself can be public.
 import * as cloud from './cloud.js';
-import { NO_COUNT_KEY } from './track.js';
+import { NO_COUNT_KEY, OWNER_KEY } from './track.js';
 
 const el = document.getElementById('admin');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,6 +29,8 @@ async function start() {
       el.innerHTML = `<h1>Admin</h1><p class="muted">This page is only for the app’s owner. You’re signed in as ${esc(email)}.</p><p><a href="./">Back to Ramadan Season</a></p>`;
       return;
     }
+    // The owner's devices aren't counted (the switch at the bottom can undo this).
+    if (localStorage.getItem(OWNER_KEY) !== 'yes') { localStorage.setItem(OWNER_KEY, 'yes'); localStorage.setItem(NO_COUNT_KEY, '1'); }
     el.innerHTML = '<p class="muted">Loading…</p>';
     data = await cloud.adminData(since());
     show();

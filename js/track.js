@@ -9,6 +9,15 @@ const ANON_KEY = 'ramadan-season:anon';
 const ONCE_KEY = 'ramadan-season:once';
 export const NO_COUNT_KEY = 'ramadan-season:no-count';
 
+export const OWNER_KEY = 'ramadan-season:owner-checked';
+
+// Open the app with ?count=off on any device to stop counting it (and ?count=on to undo).
+{
+  const c = new URLSearchParams(location.search).get('count');
+  if (c === 'off') localStorage.setItem(NO_COUNT_KEY, '1');
+  if (c === 'on') localStorage.removeItem(NO_COUNT_KEY);
+}
+
 const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const optedOut = () => navigator.globalPrivacyControl === true || navigator.doNotTrack === '1'
   || localStorage.getItem(NO_COUNT_KEY) === '1' || (local && !localStorage.getItem('ramadan-season:track-test'));
