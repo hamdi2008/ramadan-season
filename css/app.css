@@ -392,3 +392,21 @@ body:has(.setup.dark) { background: var(--hero); }
 .cell[data-state="small"] { background: var(--accent); }
 .welcome-samples { font-size: 14px; color: var(--hero-muted); text-align: center; }
 .welcome-samples .btn--text { min-height: 32px; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- intention, breaks, building up by month ---------- */
+.intention-card { padding: 14px 0 14px 16px; border-left: 3px solid var(--accent); }
+.intention-card .label { color: var(--accent); font-weight: 600; }
+.intention-text { margin: 4px 0 2px; font-size: 17px; font-weight: 500; line-height: 1.4; white-space: pre-wrap; }
+.intention-card.editing { padding: var(--s4); border-left: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.intention-input { width: 100%; resize: vertical; font: inherit; font-size: 16px; padding: 12px 14px; border: 0; border-radius: 14px; background: var(--surface); color: var(--ink); }
+.card.intention-card.editing .intention-input { background: var(--paper); }
+.pause-link { display: block; margin-top: var(--s3); }
+.pause-card { display: flex; flex-direction: column; gap: var(--s2); }
+.pause-card .check-list { margin: 0; }
+.check-row.compact { padding: 9px 0; }
+.on-break .row { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
+.month-seg { margin: var(--s3) 0; }
+.focus-plan .small-label { margin-top: var(--s3); }
+.level.off { opacity: .55; }
+.level.off span:last-child { font-weight: 400; }
+.dua-row { font-size: 14px; }

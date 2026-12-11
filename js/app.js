@@ -4,7 +4,7 @@ import {
   toISO, fromISO, addDays, daysBetween, mondayOf, formatDay, shortDay,
 } from './hijri.js';
 import {
-  freshState, defaultAreas, habitFrom, prepTasksFor, uid, dueOn, levelFor, isDone, markOf, weekCount, freqLabel, autoStart, setStatus,
+  freshState, defaultAreas, habitFrom, prepTasksFor, uid, dueOn, levelFor, isDone, markOf, weekCount, freqLabel, autoStart, setStatus, startStage, pauseHabit, migrate, BUILD_STAGES,
   habitStats, periodStats, sortedEntries, measureChange, formatValue,
 } from './model.js';
 import { buildSample, SAMPLE_DATE } from './sample.js';
@@ -38,7 +38,7 @@ function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      if (s && s.v === 2) return { ...freshState(today()), ...s, settings: { offset: 0, ...s.settings } };
+      if (s && s.v === 2) return migrate({ ...freshState(today()), ...s, settings: { offset: 0, ...s.settings } });
     }
   } catch (e) { /* fall through */ }
   return freshState(today());
@@ -50,7 +50,7 @@ if (autoStart(state, today())) save();
 
 const ui = {
   tab: 'today', sub: null, shift: 0, recap: 'week', rshift: 0,
-  step: 0, s: null, edit: null, draft: null, armed: null, mMenu: null, planEdit: false,
+  step: 0, s: null, edit: null, draft: null, armed: null, mMenu: null, planEdit: false, intentEdit: false, pause: null,
 };
 const off = () => Number(state.settings.offset) || 0;
 
@@ -173,11 +173,18 @@ function setupFooter(label, action, { disabled = false, secondary = ['Back', 'se
 function newSetupDraft() {
   return {
     areas: defaultAreas().map((a) => ({ ...a, on: false })),
-    focus: [], ideas: new Set(), extras: new Set(),
+    focus: [], ideas: new Set(), extras: new Set(), month: buildMonths()[0],
     owed: 0, cuts: new Set(), cutOwn: [], preps: new Set(), prepOwn: [], meas: new Set(), measOwn: [], otherOwn: [],
   };
 }
 const chosenAreas = () => ui.s.areas.filter((a) => a.on);
+const MONTH_NAMES = { rajab: 'Rajab', shaban: 'Shaʿban', ramadan: 'Ramadan', keep: 'Shawwal' };
+// The months someone can still build up in: from this month to Ramadan (all three between seasons).
+function buildMonths() {
+  const st = season(today(), off()).stage;
+  const i = BUILD_STAGES.indexOf(st);
+  return i < 0 ? BUILD_STAGES : BUILD_STAGES.slice(i);
+}
 const chosenKeys = () => new Set(chosenAreas().map((a) => a.key).filter(Boolean));
 
 function viewSetup() {
@@ -224,18 +231,28 @@ function setupAreas() {
 }
 
 function setupFocus(area) {
+  const months = buildMonths();
+  if (!months.includes(ui.s.month)) ui.s.month = months[0];
+  const m = ui.s.month;
   const mine = ui.s.focus.filter((x) => x.areaId === area.id);
   const ideas = TEMPLATES.filter((t) => t.area === area.key && !mine.some((x) => x.tpl === t.id));
   const open = ui.s.ideas.has(area.id);
-  const note = mine.length <= 2 ? 'A few done well beats many dropped.' : 'That’s plenty to begin with. You can add more later.';
+  const inMonth = mine.filter((x) => x.from === m).length;
+  const note = inMonth <= 2 ? 'A few done well beats many dropped.' : `That’s plenty for ${MONTH_NAMES[m]}. You can add more later.`;
+  const groups = months.map((k, i) => [k, mine.filter((x) => x.from === k), i]).filter(([, xs]) => xs.length);
   return `<main class="setup">${stepBar()}
     <div class="label group">${esc(area.name)}</div>
     <h1 class="setup-title">What do you want to focus on?</h1>
-    <p class="muted">Write it in your own words. Each one starts small and grows towards Ramadan.</p>
-    <form class="add-line" data-form="sFocus" data-area="${area.id}"><input class="input" name="text" placeholder="Type it here, then tap Add" autocomplete="off" aria-label="What do you want to focus on in ${esc(area.name)}"><button class="btn">Add</button></form>
-    ${mine.length ? `<div class="focus-list">${mine.map((x) => `<div class="row"><b>${esc(x.text)}</b>
-      <button class="btn--text x" data-action="sFocusRemove" data-id="${x.id}" aria-label="Remove ${esc(x.text)}">×</button></div>`).join('')}</div>
-      <p class="muted note">${note}</p>` : ''}
+    <p class="muted">${months.length > 1 ? `Build up month by month. Start with a few in ${MONTH_NAMES[months[0]]}, then add more as Ramadan gets closer. Everything carries on into the next month.` : 'Write it in your own words.'}</p>
+    ${months.length > 1 ? `<div class="seg month-seg">${months.map((k) => {
+      const n = mine.filter((x) => x.from === k).length;
+      return `<button data-action="sMonth" data-k="${k}" ${pressed(m === k)}>${MONTH_NAMES[k]}${n ? ` · ${n}` : ''}</button>`;
+    }).join('')}</div>` : ''}
+    <form class="add-line" data-form="sFocus" data-area="${area.id}"><input class="input" name="text" placeholder="Add for ${MONTH_NAMES[m]}" autocomplete="off" aria-label="What do you want to focus on in ${esc(area.name)}, from ${MONTH_NAMES[m]}"><button class="btn">Add</button></form>
+    ${groups.length ? `<div class="focus-plan">${groups.map(([k, xs, i]) => `<div class="small-label">${i === 0 ? `From ${MONTH_NAMES[k]}` : `Add in ${MONTH_NAMES[k]}`}</div>
+      <div class="focus-list">${xs.map((x) => `<div class="row"><b>${esc(x.text)}</b>
+      <button class="btn--text x" data-action="sFocusRemove" data-id="${x.id}" aria-label="Remove ${esc(x.text)}">×</button></div>`).join('')}</div>`).join('')}</div>
+      ${inMonth ? `<p class="muted note">${note}</p>` : ''}` : ''}
     ${ideas.length ? `<button class="btn--text ideas-toggle" data-action="sIdeas" data-id="${area.id}" aria-expanded="${open}">${open ? 'Hide ideas' : 'Need ideas?'}</button>
       ${open ? `<p class="muted fine">Tap one to add it.</p><div class="chips">${ideas.map((t) => `<button class="chip" data-action="sIdea" data-id="${t.id}" data-area="${area.id}">+ ${esc(t.title)}</button>`).join('')}</div>` : ''}` : ''}
     ${setupFooter('Continue', 'setupNext', { disabled: !mine.length })}</main>`;
@@ -303,6 +320,7 @@ function viewToday() {
       <p class="muted sub">${esc(sub)}</p>
       ${seasonBar(now)}
     </header>
+    ${ui.shift === 0 ? intentionBlock() : ''}
     ${ui.shift === 0 ? journeyCard(s) : ''}
     ${dashDay()}`;
 }
@@ -394,9 +412,41 @@ function signInCard(s) {
   });
 }
 
-function journeyCard(s) {
-  return monthCard(s) || weekCard() || homeCard() || signInCard(s);
+// Ramadan is close: the last two weeks of Shaʿban, or Ramadan itself.
+const nearRamadan = (s) => s.phase === 'ramadan' || (s.phase === 'shaban' && s.daysToRamadan <= 14);
+
+// Written once, seen every day.
+function intentionBlock() {
+  if (ui.intentEdit) {
+    return `<div class="card intention-card editing"><div class="label">My intention</div>
+      <textarea class="intention-input" data-bind="intention" rows="3" placeholder="This Ramadan, I want to…" aria-label="My intention">${esc(state.intention)}</textarea>
+      <div class="row-actions"><button class="btn btn--primary" data-action="intentDone">Done</button></div></div>`;
+  }
+  if (!state.intention?.trim()) return '';
+  return `<div class="intention-card"><div class="label">My intention</div>
+    <p class="intention-text">${esc(state.intention)}</p>
+    <button class="btn--text muted fine" data-action="intentEdit">Edit</button></div>`;
 }
+
+// No intention yet: ask gently, and more often as Ramadan gets close.
+function intentCard(s) {
+  if (state.intention?.trim() || hidden('intent') || s.phase === 'shawwal') return '';
+  const near = nearRamadan(s);
+  return cardHtml({
+    label: near ? (s.phase === 'ramadan' ? 'Ramadan' : 'Ramadan is close') : 'Your intention',
+    title: 'Why does this Ramadan matter to you?',
+    body: '<p>Write your intention once. You’ll see it here every day, especially when it gets hard.</p>',
+    buttons: [['Write my intention', 'intentEdit', '', true], ['Later', 'snooze', `data-key="intent" data-days="${near ? 1 : 7}"`]],
+  });
+}
+
+function journeyCard(s) {
+  const near = nearRamadan(s);
+  return monthCard(s) || (near && intentCard(s)) || weekCard() || homeCard() || intentCard(s) || signInCard(s);
+}
+
+// "Every day" adds nothing under a habit's name, so it isn't shown.
+const plainLevel = (l) => ['every day', 'do it'].includes(l.toLowerCase());
 
 // One tick per habit: you did it, or you didn't. Old "small" marks still count as done.
 function habitBlock(h, day, iso, stage) {
@@ -407,7 +457,7 @@ function habitBlock(h, day, iso, stage) {
     <span class="check" aria-hidden="true"></span>
     <span class="habit-text">
       <span class="habit-name">${h.id === state.focusId ? '<i class="dot"></i>' : ''}${esc(h.title)}</span>
-      <span class="muted lvl">${h.kind === 'drop' ? 'Keep to: ' : ''}${esc(levelFor(h, stage))}${small}</span>
+      ${plainLevel(levelFor(h, stage)) && !small ? '' : `<span class="muted lvl">${h.kind === 'drop' ? 'Keep to: ' : ''}${esc(levelFor(h, stage))}${small}</span>`}
       ${h.niyyah ? `<span class="niyyah">${esc(h.niyyah)}</span>` : ''}
     </span>${weekly}</button>`;
 }
@@ -444,42 +494,102 @@ function dashDay() {
     if (t && t.trim()) note = t;
   }
 
-  const horizon = toISO(addDays(day, 7));
   const sections = state.areas.map((a) => {
     const habits = due.filter((h) => h.areaId === a.id);
-    const tasks = state.tasks.filter((t) => t.areaId === a.id && ((!t.done && t.due <= horizon) || (t.done && t.doneAt === iso)));
     const m = state.measures.find((x) => x.areaId === a.id && x.status !== 'paused' && x.entries.length);
-    if (!habits.length && !tasks.length && !m) return '';
+    if (!habits.length && !m) return '';
     const done = habits.filter((h) => isDone(markOf(state, iso, h.id))).length;
     return `<section class="section">
       <div class="section-head"><h2 class="h2">${esc(a.name)}</h2><span class="muted">${habits.length ? `${done} of ${habits.length}` : ''}</span></div>
       ${m ? measureRow(m, s.range.rajab, 'since Rajab') : ''}
       ${habits.map((h) => habitBlock(h, day, iso, s.stage)).join('')}
-      ${tasks.map((t) => taskRow(t)).join('')}
     </section>`;
   }).join('');
 
-  // Tasks you wrote yourself have no life area: they show here when they're due soon.
-  const loose = state.tasks.filter((t) => !state.areas.some((a) => a.id === t.areaId) && ((!t.done && t.due <= horizon) || (t.done && t.doneAt === iso)));
   const r = state.log[iso]?.reflection || {};
+  const showProgress = due.length && (s.phase === 'ramadan' || s.phase === 'shawwal');
   return `<div class="day-cols"><div class="day-main">${periodSwitch(ui.shift === 0 ? `Today · ${formatDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}` : formatDay(day), ui.shift < 0)}
     ${note && ui.shift === 0 ? `<div><div class="label">From last night</div><p class="quote">“${esc(note)}”</p></div>` : ''}
     ${focus ? `<div class="card card--focus"><div class="label gold"><i class="dot"></i>Today’s focus</div>
-      <div class="focus-title">${esc(focus.title)}</div><div class="focus-level">${esc(levelFor(focus, s.stage))}</div>
+      <div class="focus-title">${esc(focus.title)}</div>${plainLevel(levelFor(focus, s.stage)) ? '' : `<div class="focus-level">${esc(levelFor(focus, s.stage))}</div>`}
       ${focus.small && focus.small !== levelFor(focus, s.stage) ? `<div class="focus-soft">Hard day? ${esc(focus.small)} still counts.</div>` : ''}</div>` : ''}
-    ${fastsCard(s, iso)}
-    ${s.phase === 'ramadan' ? ramadanDayGrid() : ''}
-    ${sections || '<p class="muted">Nothing scheduled for this day. Add habits in Settings.</p>'}
-    ${loose.length ? `<section class="section"><div class="section-head"><h2 class="h2">Get ready</h2></div>${loose.map((t) => taskRow(t)).join('')}</section>` : ''}
-    ${nextPrep(s, horizon)}
+    ${sections || `<p class="muted">${state.habits.some((h) => h.status === 'paused') ? 'Nothing else today. Rest well.' : 'Nothing scheduled for this day. Add habits in Settings.'}</p>`}
+    ${ui.shift === 0 ? pausePanel() : ''}
     </div><aside class="day-side">
-    ${due.length ? `<div><div class="section-head"><span class="label">${ui.shift === 0 ? 'Today’s progress' : 'Progress'}</span><span class="pct">${progress}%</span></div>${bar(progress)}</div>` : ''}
+    ${showProgress ? `<div><div class="section-head"><span class="label">${ui.shift === 0 ? 'Today’s progress' : 'Progress'}</span><span class="pct">${progress}%</span></div>${bar(progress)}</div>` : ''}
+    ${fastsCard(s, iso)}
+    ${s.phase === 'ramadan' ? ramadanDayBlock() : ''}
+    ${readyBlock(s, iso)}
+    ${duaBlock(s)}
     <section class="tonight">
       <h2 class="h2">${ui.shift < 0 ? 'Looking back' : 'Tonight'}</h2>
       <label>What worked?<textarea class="reflect" data-bind="log.${iso}.reflection.worked" rows="1" placeholder="A sentence is enough">${esc(r.worked)}</textarea></label>
       <label>What got in the way?<textarea class="reflect" data-bind="log.${iso}.reflection.blocked" rows="1" placeholder="No judgement">${esc(r.blocked)}</textarea></label>
       <label>One thing to do differently tomorrow<textarea class="reflect" data-bind="log.${iso}.reflection.tomorrow" rows="1" placeholder="You’ll see this tomorrow morning">${esc(r.tomorrow)}</textarea></label>
     </section></aside></div>`;
+}
+
+// ---------- breaks ----------
+// For a period, illness, travel or anything else. Paused days never count as missed.
+
+const PAUSE_WHY = [['period', 'Period'], ['unwell', 'Unwell'], ['travel', 'Travelling'], ['other', 'Something else']];
+const whyText = (k) => PAUSE_WHY.find(([v]) => v === k)?.[1] || '';
+
+function pausePanel() {
+  const paused = state.habits.filter((h) => h.status === 'paused');
+  const list = paused.length ? `<section class="section on-break"><div class="section-head"><h2 class="h2">On a break</h2>
+      ${paused.length > 1 ? '<button class="btn--text" data-action="resumeAll">Resume all</button>' : ''}</div>
+      ${paused.map((h) => `<div class="row"><span><b>${esc(h.title)}</b><br><small class="muted">${[whyText(h.pauseWhy), h.resumeOn ? `back ${esc(shortDay(fromISO(h.resumeOn)))}` : 'until you resume'].filter(Boolean).join(' · ')}</small></span>
+        <button class="btn" data-action="resume" data-id="${h.id}">Resume</button></div>`).join('')}</section>` : '';
+  const p = ui.pause;
+  if (!p) {
+    const any = state.habits.some((h) => (h.status || 'active') === 'active');
+    return `${list}${any ? '<button class="btn--text muted pause-link" data-action="pauseOpen">Taking a break? Pause habits</button>' : ''}`;
+  }
+  const active = state.habits.filter((h) => (h.status || 'active') === 'active');
+  return `${list}<section class="card pause-card"><div class="jc-title">Pause habits</div>
+    <p class="muted">For your period, illness, travel or anything else. Paused days don’t count as missed, and your history is kept.</p>
+    <div class="small-label">Why <span class="muted">(only you see this)</span></div>
+    <div class="chips">${PAUSE_WHY.map(([k, l]) => `<button class="chip" data-action="pauseWhy" data-k="${k}" ${pressed(p.why === k)}>${l}</button>`).join('')}</div>
+    <div class="small-label">Which habits</div>
+    <div class="check-list">${active.map((h) => `<button class="check-row compact" data-action="pausePick" data-id="${h.id}" ${pressed(p.ids.has(h.id))}><span><b>${esc(h.title)}</b><small>${esc(areaName(h.areaId))}${startStage(h) !== season(today(), off()).stage && BUILD_STAGES.indexOf(startStage(h)) > BUILD_STAGES.indexOf(season(today(), off()).stage) ? ` · starts in ${MONTH_NAMES[startStage(h)]}` : ''}</small></span><span class="box"></span></button>`).join('')}</div>
+    <div class="small-label">For how long</div>
+    <div class="seg">${[['today', 'Just today'], ['open', 'Until I resume']].map(([k, l]) => `<button data-action="pauseUntil" data-k="${k}" ${pressed(p.until === k)}>${l}</button>`).join('')}</div>
+    <div class="row-actions"><button class="btn btn--primary" data-action="pauseSave" ${p.ids.size ? '' : 'disabled'}>Pause ${p.ids.size ? plural(p.ids.size, 'habit') : ''}</button>
+      <button class="btn" data-action="pauseCancel">Cancel</button></div></section>`;
+}
+
+// ---------- the side of Today ----------
+
+function readyBlock(s, iso) {
+  const before = s.phase !== 'ramadan' && s.phase !== 'shawwal';
+  const horizon = toISO(addDays(fromISO(iso), 7));
+  const open = state.tasks.filter((t) => !t.done).sort((a, b) => (a.due < b.due ? -1 : 1));
+  const doneToday = state.tasks.filter((t) => t.done && t.doneAt === iso);
+  const show = [...doneToday, ...(before ? open : open.filter((t) => t.due <= horizon))].slice(0, 6);
+  const done = state.tasks.length - open.length;
+  if (!before && !show.length) return '';
+  if (!state.tasks.length) {
+    return `<section class="section"><div class="section-head"><h2 class="h2">Getting ready</h2></div>
+      <button class="row link-row" data-action="go" data-sub="prepare"><span>What do you need to sort out before Ramadan?<br><small class="muted">Add a few things: food, work, gifts, a Quran plan.</small></span><span class="muted">›</span></button></section>`;
+  }
+  return `<section class="section"><div class="section-head"><h2 class="h2">${before ? 'Getting ready' : 'To do'}</h2>
+      <button class="btn--text muted" data-action="go" data-sub="prepare">${done} of ${state.tasks.length} done →</button></div>
+    ${show.map((t) => taskRow(t)).join('') || '<p class="muted">All done. Alhamdulillah.</p>'}</section>`;
+}
+
+function duaBlock(s) {
+  if (!state.duas.length || s.phase === 'shawwal') return '';
+  return `<section class="section"><div class="section-head"><h2 class="h2">My duas</h2>
+      <button class="btn--text muted" data-action="go" data-sub="prepare">${plural(state.duas.length, 'dua')} →</button></div>
+    ${state.duas.slice(0, 3).map((d) => `<div class="row dua-row">${esc(d.text)}</div>`).join('')}</section>`;
+}
+
+function ramadanDayBlock() {
+  const grid = ramadanDayGrid();
+  return `<section class="section"><div class="section-head"><h2 class="h2">My Ramadan day</h2>
+      <button class="btn--text muted" data-action="go" data-sub="prepare">${grid ? 'Edit' : 'Plan it'} →</button></div>
+    ${grid || '<p class="muted">Plan when you’ll eat, sleep, work and pray, so each day has a shape.</p>'}</section>`;
 }
 
 function fastsCard(s, iso) {
@@ -492,27 +602,18 @@ function fastsCard(s, iso) {
     return `<div class="card fasts done"><span class="tick">✓</span><div><b>All ${owed} fasts made up</b><br><span class="muted">You start Ramadan owing nothing.</span></div></div>`;
   }
   const days = Math.max(0, s.daysToRamadan);
-  const urgent = days > 0 && days / left < 2;
+  // In Shaʿban, or when time is running short, this turns red.
+  const urgent = s.phase === 'shaban' || (days > 0 && days / left < 2);
   const logged = made.includes(iso);
   const button = logged
     ? `<button class="btn wide" data-action="fastUndo" data-date="${iso}">Fasted this day ✓ · Undo</button>`
-    : `<button class="btn ${urgent ? 'btn--primary' : ''} wide" data-action="fastLog" data-date="${iso}">I made up a fast this day</button>`;
+    : `<button class="btn ${urgent ? 'btn--alert' : ''} wide" data-action="fastLog" data-date="${iso}">I made up a fast this day</button>`;
   if (urgent) {
-    return `<div class="card card--urgent fasts"><div class="fast-top"><span class="fast-num">${left}</span><div><b>${plural(left, 'fast')} left, ${plural(days, 'day')} to go</b>
-      <p>${days <= left ? 'Fast every day you can from now.' : 'Fast every other day from now to finish before Ramadan.'}</p></div></div>${button}</div>`;
+    return `<div class="card card--urgent fasts"><div class="label">Before Ramadan</div><div class="fast-top"><span class="fast-num">${left}</span><div><b>${plural(left, 'fast')} to make up, ${plural(days, 'day')} left</b>
+      <p>${days <= left ? 'Fast every day you can from now.' : days / left < 2 ? 'Fast every other day from now to finish before Ramadan.' : `Make them up before Ramadan starts: about one every ${Math.max(1, Math.floor(days / left))} days.`}</p></div></div>${button}</div>`;
   }
-  return `<div class="card fasts"><div class="fast-top"><span class="fast-num">${left}</span><div><b>make-up ${left === 1 ? 'fast' : 'fasts'} left</b>
+  return `<div class="card fasts"><div class="label">Make-up fasts</div><div class="fast-top"><span class="fast-num">${left}</span><div><b>${left === 1 ? 'fast' : 'fasts'} to make up</b>
     <p class="muted">${plural(days, 'day')} until Ramadan · about one every ${Math.max(1, Math.floor(days / left))} days</p></div></div>${button}</div>`;
-}
-
-function nextPrep(s, horizon) {
-  if (s.phase === 'ramadan' || s.phase === 'shawwal') return '';
-  const open = state.tasks.filter((t) => !t.done).sort((a, b) => (a.due < b.due ? -1 : 1));
-  if (!open.length || open.some((t) => t.due <= horizon)) return '';
-  const next = open[0];
-  return `<section class="section"><div class="section-head"><h2 class="h2">Get ready</h2>
-      <button class="btn--text muted" data-action="go" data-sub="prepare">${state.tasks.length - open.length} of ${state.tasks.length} done →</button></div>
-    ${taskRow(next)}</section>`;
 }
 
 function ramadanDayGrid(editable = false) {
@@ -899,17 +1000,22 @@ function yearsRecap() {
 function viewSettings() {
   if (ui.edit) return habitEditor();
   const groups = [['active', 'Active'], ['ready', 'Ready later'], ['paused', 'Paused'], ['stopped', 'Stopped']];
-  const since = (h) => (h.periods[0] ? ` · since ${shortDay(fromISO(h.periods[0].from))}` : h.startOn ? ` · starts ${shortDay(fromISO(h.startOn))}` : '');
+  const since = (h) => (startStage(h) !== 'rajab' ? ` · from ${MONTH_NAMES[startStage(h)]}` : '')
+    + (h.status === 'paused' ? (h.resumeOn ? ` · back ${shortDay(fromISO(h.resumeOn))}` : '') : h.periods[0] ? ` · since ${shortDay(fromISO(h.periods[0].from))}` : h.startOn ? ` · starts ${shortDay(fromISO(h.startOn))}` : '');
   const t = theme();
   return `${pageHead('Settings', 'Everything here stays on this device.')}
-    <section class="section"><div class="section-head"><h2 class="h2">Habits</h2><button class="btn" data-action="habitNew">+ Add habit</button></div>
-      ${groups.map(([k, label]) => {
-        const hs = state.habits.filter((h) => (h.status || 'active') === k);
-        if (!hs.length) return '';
-        return `<div class="label sub-label">${label} · ${hs.length}</div>${hs.map((h) => `<button class="row link-row" data-action="habitEdit" data-id="${h.id}">
-          <span><b>${esc(h.title)}</b><br><small class="muted">${esc(areaName(h.areaId))} · ${h.kind === 'drop' ? 'Cutting back · ' : ''}${esc(freqLabel(h.freq))}${esc(since(h))}</small></span><span class="muted">›</span></button>`).join('')}`;
-      }).join('')}
-      <p class="muted fine">Pausing or stopping a habit keeps its history.</p>
+    <section class="section"><h2 class="h2">Intention</h2>
+      <textarea class="input intention-input" data-bind="intention" rows="3" placeholder="This Ramadan, I want to…" aria-label="My intention">${esc(state.intention)}</textarea>
+      <p class="muted fine">You’ll see it at the top of Today, every day.</p>
+    </section>
+
+    <section class="section"><h2 class="h2">Season</h2>
+      <label class="small-label">Title<input class="input" data-bind="season.title" value="${esc(state.season.title)}" placeholder="Ramadan ${seasonYearOf(today(), off())}"></label>
+      <label class="small-label">A line to remember<input class="input" data-bind="season.note" value="${esc(state.season.note)}" placeholder="Start small, keep what I build."></label>
+      <div class="small-label">Moon sighting</div>
+      <div class="seg">${[[-1, '1 day earlier'], [0, 'Umm al-Qura'], [1, '1 day later']].map(([v, l]) => `<button data-action="setOffset" data-v="${v}" ${pressed(off() === v)}>${l}</button>`).join('')}</div>
+      <div class="small-label">Appearance</div>
+      <div class="seg">${[['light', 'Light'], ['night', 'Night'], ['auto', 'Automatic']].map(([v, l]) => `<button data-action="setTheme" data-v="${v}" ${pressed(t === v)}>${l}</button>`).join('')}</div>
     </section>
 
     <section class="section"><h2 class="h2">Life areas</h2>
@@ -923,13 +1029,14 @@ function viewSettings() {
       <form class="add-line" data-form="area"><input class="input" name="text" placeholder="+ New area, e.g. Character" autocomplete="off"><button class="btn">Add</button></form>
     </section>
 
-    <section class="section"><h2 class="h2">Season</h2>
-      <label class="small-label">Title<input class="input" data-bind="season.title" value="${esc(state.season.title)}" placeholder="Ramadan ${seasonYearOf(today(), off())}"></label>
-      <label class="small-label">A line to remember<input class="input" data-bind="season.note" value="${esc(state.season.note)}" placeholder="Start small, keep what I build."></label>
-      <div class="small-label">Moon sighting</div>
-      <div class="seg">${[[-1, '1 day earlier'], [0, 'Umm al-Qura'], [1, '1 day later']].map(([v, l]) => `<button data-action="setOffset" data-v="${v}" ${pressed(off() === v)}>${l}</button>`).join('')}</div>
-      <div class="small-label">Appearance</div>
-      <div class="seg">${[['light', 'Light'], ['night', 'Night'], ['auto', 'Automatic']].map(([v, l]) => `<button data-action="setTheme" data-v="${v}" ${pressed(t === v)}>${l}</button>`).join('')}</div>
+    <section class="section"><div class="section-head"><h2 class="h2">Habits</h2><button class="btn" data-action="habitNew">+ Add habit</button></div>
+      ${groups.map(([k, label]) => {
+        const hs = state.habits.filter((h) => (h.status || 'active') === k);
+        if (!hs.length) return '';
+        return `<div class="label sub-label">${label} · ${hs.length}</div>${hs.map((h) => `<button class="row link-row" data-action="habitEdit" data-id="${h.id}">
+          <span><b>${esc(h.title)}</b><br><small class="muted">${esc(areaName(h.areaId))} · ${h.kind === 'drop' ? 'Cutting back · ' : ''}${esc(freqLabel(h.freq))}${esc(since(h))}</small></span><span class="muted">›</span></button>`).join('')}`;
+      }).join('')}
+      <p class="muted fine">Pausing or stopping a habit keeps its history.</p>
     </section>
 
     <section class="section" id="your-data"><h2 class="h2">Your data</h2>
@@ -957,7 +1064,8 @@ function habitEditor() {
     stopped: [['active', 'Start again']], ready: [['active', 'Start now']],
   }[status];
   const stages = [['rajab', 'Rajab'], ['shaban', 'Shaʿban'], ['ramadan', 'Ramadan'], ['keep', 'Shawwal and after']];
-  const starts = [['now', 'Today'], ['ready', 'Ready later'], ['ramadan', 'First day of Ramadan'], ['shawwal', 'After Eid'], ['date', 'On a date']];
+  const starts = [['now', 'Today'], ['ready', 'Ready later'], ['shawwal', 'After Eid'], ['date', 'On a date']];
+  const fromI = BUILD_STAGES.indexOf(d.from);
   return `<header class="editor-head"><button class="btn--text" data-action="editCancel">Cancel</button>
       <b>${isNew ? 'New habit' : 'Edit habit'}</b>
       <button class="btn--text strong" data-action="editSave" ${d.title.trim() ? '' : 'disabled'}>Save</button></header>
@@ -969,9 +1077,14 @@ function habitEditor() {
       ${f.type === 'days' ? `<div class="weekdays">${[1, 2, 3, 4, 5, 6, 0].map((n) => `<button class="chip" data-action="draftDay" data-n="${n}" ${pressed((f.days || []).includes(n))}>${WEEKDAYS[n].slice(0, 2)}</button>`).join('')}</div>` : ''}
       ${f.type === 'weekly' ? `<div class="inline-stepper"><span>Times a week</span><button class="round sm" data-action="draftTimes" data-d="-1" aria-label="Fewer">−</button><output>${f.times || 1}</output><button class="round sm" data-action="draftTimes" data-d="1" aria-label="More">+</button></div>` : ''}
     </div>
-    <div><div class="small-label">${d.kind === 'drop' ? 'Your limit in each stage' : 'How it grows'}</div>
-      <p class="muted fine">Leave a stage empty to rest the habit then, like taraweeh only in Ramadan.</p>
-      <div class="levels">${stages.map(([k, l]) => `<label class="level ${k === 'ramadan' ? 'gold' : ''}"><span>${k === 'ramadan' ? '<i class="dot"></i>' : ''}${l}</span><input data-draft="levels.${k}" value="${esc(d.levels[k])}" placeholder="—"></label>`).join('')}</div></div>
+    <div><div class="small-label">Starts in</div>
+      <div class="seg">${BUILD_STAGES.map((k) => `<button data-action="draftFrom" data-k="${k}" ${pressed(d.from === k)}>${MONTH_NAMES[k]}</button>`).join('')}</div>
+      <p class="muted fine">Build up towards Ramadan: start some habits in Rajab and add others in Shaʿban or Ramadan.</p></div>
+    <div><div class="small-label">${d.kind === 'drop' ? 'Your limit in each month' : 'How it grows'}</div>
+      <p class="muted fine">Leave a month empty to rest the habit then.</p>
+      <div class="levels">${stages.map(([k, l], j) => (j < fromI
+        ? `<div class="level off"><span>${l}</span><span class="muted">Not yet</span></div>`
+        : `<label class="level ${k === 'ramadan' ? 'gold' : ''}"><span>${k === 'ramadan' ? '<i class="dot"></i>' : ''}${l}</span><input data-draft="levels.${k}" value="${esc(d.levels[k])}" placeholder="—"></label>`)).join('')}</div></div>
     ${d.kind === 'drop' ? '' : `<label class="small-label">Small version, for hard days<input class="input" data-draft="small" value="${esc(d.small)}" placeholder="e.g. 1 page"></label>`}
     <label class="small-label">Niyyah<input class="input serif-italic" data-draft="niyyah" value="${esc(d.niyyah)}" placeholder="To be closer to the words of Allah"></label>
     <button class="check-row" data-action="draftFocus" ${pressed(d.focus)}><span><b>Today’s focus</b><small>Show it first, in the focus card</small></span><span class="box"></span></button>
@@ -1081,12 +1194,12 @@ function switchMode(kind) {
   else localStorage.removeItem(MODE_KEY);
   state = load();
   autoStart(state, today());
-  Object.assign(ui, { tab: 'today', sub: null, shift: 0, recap: 'week', rshift: 0, step: 0, s: null, edit: null, draft: null, armed: null, mMenu: null });
+  Object.assign(ui, { tab: 'today', sub: null, shift: 0, recap: 'week', rshift: 0, step: 0, s: null, edit: null, draft: null, armed: null, mMenu: null, pause: null, intentEdit: false });
   rerender(true);
 }
 
 const actions = {
-  tab(el) { Object.assign(ui, { tab: el.dataset.tab, sub: el.dataset.sub || null, shift: 0, edit: null, armed: null, mMenu: null }); rerender(true); },
+  tab(el) { Object.assign(ui, { tab: el.dataset.tab, sub: el.dataset.sub || null, shift: 0, edit: null, armed: null, mMenu: null, pause: null, intentEdit: false }); rerender(true); },
   // Opens a page inside My season. From a journey card it also marks the card as seen.
   go(el) {
     const { sub, key, days, recap, rshift, scroll } = el.dataset;
@@ -1111,16 +1224,32 @@ const actions = {
   recap(el) { ui.recap = el.dataset.k; ui.rshift = 0; rerender(); },
   rshift(el) { ui.rshift += Number(el.dataset.d); rerender(); },
 
+  intentEdit() { ui.intentEdit = true; rerender(); root.querySelector('.intention-input')?.focus(); },
+  intentDone() { ui.intentEdit = false; save(); rerender(); },
+  pauseOpen() { ui.pause = { why: '', ids: new Set(), until: 'open' }; rerender(); root.querySelector('.pause-card')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
+  pauseCancel() { ui.pause = null; rerender(); },
+  pauseWhy(el) { ui.pause.why = ui.pause.why === el.dataset.k ? '' : el.dataset.k; rerender(); },
+  pausePick(el) { toggleIn(ui.pause.ids, el.dataset.id); rerender(); },
+  pauseUntil(el) { ui.pause.until = el.dataset.k; rerender(); },
+  pauseSave() {
+    const p = ui.pause;
+    const back = p.until === 'today' ? toISO(addDays(today(), 1)) : null;
+    state.habits.filter((h) => p.ids.has(h.id)).forEach((h) => pauseHabit(h, todayIso(), p.why, back));
+    ui.pause = null; save(); rerender();
+  },
+  resume(el) { setStatus(findBy(state.habits, el.dataset.id), 'active', todayIso()); save(); rerender(); },
+  resumeAll() { state.habits.filter((h) => h.status === 'paused').forEach((h) => setStatus(h, 'active', todayIso())); save(); rerender(); },
   enterSample(el) { switchMode(el.dataset.k || 'month'); },
   exitSample() { switchMode(false); },
   setupNext() { ui.step++; rerender(true); },
   setupBack() { ui.step = Math.max(0, ui.step - 1); rerender(true); },
   sArea(el) { const a = findBy(ui.s.areas, el.dataset.id); a.on = !a.on; rerender(); },
   sFocusRemove(el) { ui.s.focus = ui.s.focus.filter((x) => x.id !== el.dataset.id); rerender(); },
+  sMonth(el) { ui.s.month = el.dataset.k; rerender(); },
   sIdeas(el) { toggleIn(ui.s.ideas, el.dataset.id); rerender(); },
   sIdea(el) {
     const t = TEMPLATES.find((x) => x.id === el.dataset.id);
-    ui.s.focus.push({ id: uid(), text: t.title, areaId: el.dataset.area, tpl: t.id });
+    ui.s.focus.push({ id: uid(), text: t.title, areaId: el.dataset.area, tpl: t.id, from: ui.s.month });
     rerender();
   },
   sOtherRemove(el) { ui.s.otherOwn = ui.s.otherOwn.filter((x) => x.id !== el.dataset.id); rerender(); },
@@ -1146,8 +1275,10 @@ const actions = {
     state.habits = [
       ...d.focus.filter((x) => areas.some((a) => a.id === x.areaId)).map((x) => {
         const t = TEMPLATES.find((tp) => tp.id === x.tpl);
-        if (!t) return habit(x.text, x.areaId, 'build', { rajab: 'Every day', shaban: 'Every day', ramadan: 'Every day', keep: 'Every day' });
-        return { ...habitFrom(t, areas, { from }), areaId: x.areaId };
+        const h = t ? { ...habitFrom(t, areas, { from }), areaId: x.areaId }
+          : habit(x.text, x.areaId, 'build', { rajab: 'Every day', shaban: 'Every day', ramadan: 'Every day', keep: 'Every day' });
+        // A habit added for a later month rests until then.
+        return startIn(h, x.from || 'rajab');
       }),
       ...(cuts ? CUTBACKS.filter((t) => d.cuts.has(t.id)).map((t) => habitFrom(t, areas, { from })) : []),
       ...(cuts ? d.cutOwn.map((x) => habit(x.text, areas[0].id, 'drop', { rajab: 'Less than usual', shaban: 'Even less', ramadan: 'None', keep: 'Keep it low' })) : []),
@@ -1214,7 +1345,7 @@ const actions = {
   habitNew() {
     ui.edit = 'new';
     ui.draft = { title: '', kind: 'build', areaId: state.areas[0]?.id, freq: { type: 'daily', days: [1, 4], times: 3 },
-      levels: { rajab: '', shaban: '', ramadan: '', keep: '' }, small: '', niyyah: '', start: 'now', startDate: '', focus: false };
+      levels: { rajab: '', shaban: '', ramadan: '', keep: '' }, small: '', niyyah: '', start: 'now', startDate: '', focus: false, from: buildMonths()[0] };
     rerender(true);
   },
   habitEdit(el) {
@@ -1223,6 +1354,7 @@ const actions = {
     ui.draft = JSON.parse(JSON.stringify(h));
     ui.draft.freq = { days: [1, 4], times: 3, ...ui.draft.freq };
     ui.draft.focus = state.focusId === h.id;
+    ui.draft.from = startStage(h);
     rerender(true);
   },
   editCancel() { ui.edit = null; ui.draft = null; ui.armed = null; rerender(true); },
@@ -1230,6 +1362,7 @@ const actions = {
   draftArea(el) { ui.draft.areaId = el.dataset.id; rerender(); },
   draftFreq(el) { ui.draft.freq.type = el.dataset.k; rerender(); },
   draftTimes(el) { ui.draft.freq.times = Math.max(1, Math.min(7, (ui.draft.freq.times || 1) + Number(el.dataset.d))); rerender(); },
+  draftFrom(el) { ui.draft.from = el.dataset.k; rerender(); },
   draftStart(el) { ui.draft.start = el.dataset.k; rerender(); },
   draftFocus() { ui.draft.focus = !ui.draft.focus; rerender(); },
   draftDay(el) {
@@ -1250,6 +1383,8 @@ const actions = {
   editSave() {
     const d = ui.draft;
     if (d.freq.type === 'days' && !(d.freq.days || []).length) d.freq.type = 'daily';
+    if (!Object.values(d.levels).some((v) => v.trim())) d.levels = { rajab: 'Do it', shaban: 'Do it', ramadan: 'Do it', keep: 'Do it' };
+    startIn(d, d.from || 'rajab');
     const fields = { title: d.title.trim(), kind: d.kind, areaId: d.areaId, freq: d.freq, levels: d.levels, small: d.small, niyyah: d.niyyah };
     let id = ui.edit;
     if (ui.edit === 'new') {
@@ -1263,7 +1398,6 @@ const actions = {
         h.status = 'ready';
         h.startOn = d.start === 'ramadan' ? toISO(nextRamadan) : d.start === 'shawwal' ? toISO(nextShawwal) : d.start === 'date' && d.startDate ? d.startDate : null;
       }
-      if (!Object.values(h.levels).some((v) => v.trim())) h.levels = { rajab: 'Do it', shaban: 'Do it', ramadan: 'Do it', keep: 'Do it' };
       state.habits.push(h);
       autoStart(state, today());
     } else {
@@ -1311,6 +1445,15 @@ const actions = {
   },
 };
 
+// Rest a habit before the month it starts in. The month itself always gets a level.
+function startIn(h, from) {
+  const i = BUILD_STAGES.indexOf(from);
+  if (i < 0) return h;
+  BUILD_STAGES.forEach((k, j) => { if (j < i) h.levels[k] = ''; });
+  if (!levelFor(h, from)) h.levels[from] = [...BUILD_STAGES.slice(i + 1), 'keep'].map((k) => levelFor(h, k)).find(Boolean) || 'Do it';
+  return h;
+}
+
 function dueFromChoice(choice, date) {
   const now = today();
   if (date) return date;
@@ -1327,7 +1470,7 @@ const forms = {
   sFocus(fd, form) {
     // If they type the name of a suggestion, keep its growth levels.
     const t = TEMPLATES.find((x) => x.title.toLowerCase() === fd.text.toLowerCase());
-    ui.s.focus.push({ ...own(fd.text), areaId: form.dataset.area, tpl: t?.id || null });
+    ui.s.focus.push({ ...own(fd.text), areaId: form.dataset.area, tpl: t?.id || null, from: ui.s.month });
   },
   sOther(fd) { ui.s.otherOwn.push(own(fd.text)); },
   sCut(fd) { ui.s.cutOwn.push(own(fd.text)); },
@@ -1391,7 +1534,7 @@ root.addEventListener('change', (e) => {
       const data = JSON.parse(txt);
       if (!data || data.v !== 2 || !Array.isArray(data.habits)) throw new Error('bad');
       if (demo) switchMode(false);
-      state = { ...freshState(today()), ...data };
+      state = migrate({ ...freshState(today()), ...data });
       save(); ui.tab = 'today'; rerender(true);
     } catch {
       el.closest('.section').insertAdjacentHTML('beforeend', '<p class="overdue">That file isn’t a backup from this app.</p>');

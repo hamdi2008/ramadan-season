@@ -83,7 +83,7 @@ export function freqLabel(f) {
   return d.map((x) => names[x]).join(', ') || 'No days chosen';
 }
 
-// Start habits that were waiting for a date that has now arrived.
+// Start habits that were waiting for a date that has now arrived, and end breaks that were set to end.
 export function autoStart(state, todayDate) {
   const iso = toISO(todayDate);
   let changed = false;
@@ -94,8 +94,34 @@ export function autoStart(state, todayDate) {
       h.startOn = null;
       changed = true;
     }
+    if (h.status === 'paused' && h.resumeOn && h.resumeOn <= iso) {
+      h.periods.push({ from: h.resumeOn, to: null });
+      h.status = 'active';
+      h.resumeOn = null;
+      h.pauseWhy = '';
+      changed = true;
+    }
   }
   return changed;
+}
+
+// The month a habit begins in: the first of Rajab, Shaʿban or Ramadan that has a level.
+export const BUILD_STAGES = ['rajab', 'shaban', 'ramadan'];
+export const startStage = (h) => BUILD_STAGES.find((k) => levelFor(h, k)) || 'rajab';
+
+// A break: today and onwards don't count, until the person resumes (or until resumeOn, if set).
+export function pauseHabit(h, todayIso, why = '', resumeOn = null) {
+  setStatus(h, 'paused', todayIso);
+  h.pauseWhy = why;
+  h.resumeOn = resumeOn;
+}
+
+// Old saves called the worship area "Deen". Ibadah is the part of the deen this app tracks.
+export function migrate(s) {
+  for (const a of s.areas || []) {
+    if (a.key === 'deen') { a.key = 'ibadah'; if (a.name === 'Deen') a.name = 'Ibadah'; }
+  }
+  return s;
 }
 
 export function setStatus(h, status, todayIso) {
@@ -103,6 +129,8 @@ export function setStatus(h, status, todayIso) {
   if (status === 'active') {
     if (!open) h.periods.push({ from: todayIso, to: null });
     h.startOn = null;
+    h.resumeOn = null;
+    h.pauseWhy = '';
   } else if (open) {
     open.to = toISO(addDays(fromISO(todayIso), -1));
     if (open.to < open.from) h.periods = h.periods.filter((p) => p !== open);

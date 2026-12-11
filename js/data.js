@@ -4,7 +4,7 @@
 //   An empty level means the habit takes a break in that stage.
 
 export const DEFAULT_AREAS = [
-  { key: 'deen', name: 'Deen' },
+  { key: 'ibadah', name: 'Ibadah' },
   { key: 'health', name: 'Health' },
   { key: 'family', name: 'Family' },
   { key: 'work', name: 'Work & study' },
@@ -15,27 +15,27 @@ export const DEFAULT_AREAS = [
 const DAILY = { type: 'daily' };
 
 export const TEMPLATES = [
-  { id: 'quran', area: 'deen', title: 'Read Quran', freq: DAILY,
+  { id: 'quran', area: 'ibadah', title: 'Read Quran', freq: DAILY,
     levels: { rajab: '2 pages', shaban: '5 pages', ramadan: '1 juz (20 pages)', keep: '4 pages' },
     gentle: { rajab: '1 page', shaban: '2 pages', ramadan: '5 pages', keep: '2 pages' },
     small: '1 page' },
-  { id: 'salah', area: 'deen', title: 'Pray on time', freq: DAILY,
+  { id: 'salah', area: 'ibadah', title: 'Pray on time', freq: DAILY,
     levels: { rajab: 'Fajr and one more on time', shaban: '4 of 5 on time', ramadan: 'All 5 on time', keep: 'All 5 on time' },
     small: 'Fajr on time' },
-  { id: 'qiyam', area: 'deen', title: 'Night prayer', freq: DAILY,
+  { id: 'qiyam', area: 'ibadah', title: 'Night prayer', freq: DAILY,
     levels: { rajab: '2 rakʿah + witr', shaban: '4 rakʿah + witr', ramadan: 'Taraweeh + witr', keep: '2 rakʿah + witr' },
     gentle: { rajab: 'Witr', shaban: '2 rakʿah + witr', ramadan: 'Taraweeh, even part of it', keep: 'Witr' },
     small: 'Witr before sleep' },
-  { id: 'adhkar', area: 'deen', title: 'Morning & evening adhkar', freq: DAILY,
+  { id: 'adhkar', area: 'ibadah', title: 'Morning & evening adhkar', freq: DAILY,
     levels: { rajab: 'Morning adhkar', shaban: 'Morning + evening', ramadan: 'Morning + evening', keep: 'Morning + evening' },
     small: '3 minutes of dhikr' },
-  { id: 'sunnahfast', area: 'deen', title: 'Fast Mondays & Thursdays', freq: { type: 'days', days: [1, 4] },
+  { id: 'sunnahfast', area: 'ibadah', title: 'Fast Mondays & Thursdays', freq: { type: 'days', days: [1, 4] },
     levels: { rajab: 'Sunnah fast', shaban: 'Sunnah fast', ramadan: '', keep: 'Sunnah fast' },
     small: '' },
-  { id: 'dua', area: 'deen', title: 'Make dua', freq: DAILY,
+  { id: 'dua', area: 'ibadah', title: 'Make dua', freq: DAILY,
     levels: { rajab: '5 quiet minutes', shaban: '5 minutes from your dua list', ramadan: '10 minutes before iftar', keep: '5 minutes' },
     small: 'One sincere dua' },
-  { id: 'sadaqah', area: 'deen', title: 'Give charity', freq: DAILY,
+  { id: 'sadaqah', area: 'ibadah', title: 'Give charity', freq: DAILY,
     levels: { rajab: 'Something small', shaban: 'Something small', ramadan: 'Something every day', keep: 'Something small' },
     small: 'A kind word or a smile' },
 
@@ -80,7 +80,7 @@ export const CUTBACKS = [
     levels: { rajab: 'Phone away by midnight', shaban: 'Phone away by 11:00', ramadan: 'Phone away after taraweeh', keep: 'Phone away by 11:00' } },
   { id: 'caffeine', area: 'health', kind: 'drop', title: 'Caffeine', freq: DAILY,
     levels: { rajab: '3 cups at most', shaban: '2 cups at most', ramadan: '1 cup, after iftar', keep: '1 to 2 cups' } },
-  { id: 'tongue', area: 'deen', kind: 'drop', title: 'Backbiting and complaining', freq: DAILY,
+  { id: 'tongue', area: 'ibadah', kind: 'drop', title: 'Backbiting and complaining', freq: DAILY,
     levels: { rajab: 'Notice it and stop', shaban: 'Notice it and stop', ramadan: 'None today', keep: 'None today' } },
   { id: 'snacks', area: 'health', kind: 'drop', title: 'Junk food and sugar', freq: DAILY,
     levels: { rajab: 'Once a day at most', shaban: 'A few times a week', ramadan: 'Not at iftar', keep: 'A few times a week' } },
@@ -89,9 +89,9 @@ export const CUTBACKS = [
 
 // One-off preparation tasks. `when`: 'rajab' is due by the end of Rajab, 'shaban' by the day before Ramadan.
 export const PREP_TASKS = [
-  { id: 'p-fiqh', when: 'rajab', area: 'deen', text: 'Learn the basics of the fiqh of fasting' },
-  { id: 'p-tafsir', when: 'rajab', area: 'deen', text: 'Choose a tafsir or Quran class to follow in Ramadan' },
-  { id: 'p-duas', when: 'rajab', area: 'deen', text: 'Start your dua list' },
+  { id: 'p-fiqh', when: 'rajab', area: 'ibadah', text: 'Learn the basics of the fiqh of fasting' },
+  { id: 'p-tafsir', when: 'rajab', area: 'ibadah', text: 'Choose a tafsir or Quran class to follow in Ramadan' },
+  { id: 'p-duas', when: 'rajab', area: 'ibadah', text: 'Start your dua list' },
   { id: 'p-mend', when: 'rajab', area: 'family', text: 'Write down who you need to make peace with' },
   { id: 'p-goals', when: 'rajab', area: 'family', text: 'Tell your family your Ramadan goals' },
   { id: 'p-zakat', when: 'shaban', area: 'money', text: 'Work out your zakat and plan your giving' },
@@ -102,8 +102,8 @@ export const PREP_TASKS = [
 ];
 
 export const MEASURE_SUGGESTIONS = [
-  { name: 'Quran memorized', unit: 'pages', area: 'deen', direction: 'up' },
-  { name: 'Quran completions', unit: 'khatms', area: 'deen', direction: 'up' },
+  { name: 'Quran memorized', unit: 'pages', area: 'ibadah', direction: 'up' },
+  { name: 'Quran completions', unit: 'khatms', area: 'ibadah', direction: 'up' },
   { name: 'Charity given', unit: '$', area: 'money', direction: 'up' },
   { name: 'Weight', unit: 'kg', area: 'health', direction: 'down' },
   { name: 'Average sleep', unit: 'hours', area: 'health', direction: 'up' },

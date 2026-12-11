@@ -74,7 +74,7 @@ export function buildSample() {
   const scroll = habitFrom(tpl('scroll'), s.areas, { from: thisRajab });
   const caffeine = habitFrom(tpl('caffeine'), s.areas, { status: 'stopped' });
   caffeine.periods = [{ from: lastRajab, to: '2026-03-25' }];
-  const tajweed = habitFrom({ title: 'Learn tajweed', area: 'deen', freq: { type: 'weekly', times: 2 },
+  const tajweed = habitFrom({ title: 'Learn tajweed', area: 'ibadah', freq: { type: 'weekly', times: 2 },
     levels: { rajab: '', shaban: '', ramadan: '', keep: 'One lesson' }, small: '10 minutes of practice' },
   s.areas, { status: 'ready' });
   tajweed.startOn = '2027-03-15';
@@ -132,7 +132,7 @@ export function buildSample() {
     entries: points.map(([date, value]) => ({ id: uid(), date, value })),
   });
   s.measures = [
-    m('Quran memorized', 'pages', 'deen', 'up', [['2025-12-21', 12], ['2026-01-20', 13], ['2026-02-18', 14], ['2026-03-19', 20],
+    m('Quran memorized', 'pages', 'ibadah', 'up', [['2025-12-21', 12], ['2026-01-20', 13], ['2026-02-18', 14], ['2026-03-19', 20],
       ['2026-05-01', 20], ['2026-08-01', 21], ['2026-12-10', 21], ['2027-01-08', 24], ['2027-02-07', 28], ['2027-02-20', 31], ['2027-03-04', 34]]),
     m('Charity given', '$', 'money', 'up', [['2025-12-21', 0], ['2026-02-18', 60], ['2026-03-19', 410], ['2026-06-01', 450],
       ['2026-12-10', 450], ['2027-01-08', 520], ['2027-02-07', 640], ['2027-02-20', 900], ['2027-03-04', 1250]]),

@@ -2,6 +2,6 @@
   <rect width="512" height="512" rx="128" fill="#0a0a0a"/>
   <rect x="96" y="244" width="76" height="24" rx="12" fill="#ffffff"/>
   <rect x="180" y="244" width="72" height="24" rx="12" fill="#ffffff"/>
-  <rect x="260" y="244" width="76" height="24" rx="12" fill="#3fcf8e"/>
+  <rect x="260" y="244" width="76" height="24" rx="12" fill="#2b4dff"/>
   <rect x="344" y="244" width="72" height="24" rx="12" fill="#ffffff" fill-opacity=".3"/>
 </svg>

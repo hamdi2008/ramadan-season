@@ -7,7 +7,7 @@ Built for the BuildGood Ramadan Global Buildathon (7–13 December 2026), Produc
 ## What it does
 
 - **A season, not a month.** Rajab → Shaʿban → Ramadan → Shawwal, with a countdown and the Hijri date.
-- **Your life areas.** Deen, health, family, work, money, community — rename, reorder, add or delete any of them.
+- **Your life areas.** Ibadah (worship), health, family, work, money, community — rename, reorder, add or delete any of them.
 - **Habits that grow.** Quran might be 2 pages a day in Rajab, 5 in Shaʿban, a juz in Ramadan, then 4 you can keep. Daily, on certain days (like Mondays and Thursdays), or a number of times a week. Every habit has a *small version* for hard days and an optional niyyah. Leave a stage empty to rest a habit then (taraweeh only in Ramadan).
 - **Cut back gradually.** Social media, caffeine, phone in bed — a smaller limit each stage.
 - **Start, pause, stop.** Keep a habit ready for later, start it on 1 Ramadan, pause or stop it — its history is never lost.

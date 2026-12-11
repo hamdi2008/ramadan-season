@@ -21,11 +21,11 @@ const every = { rajab: 'Every day', shaban: 'Every day', ramadan: 'Every day', k
 
 // [area key, title, how often he kept it, template id or own habit details]
 const HABITS = [
-  ['deen', 'Pray every salah on time', 0.9, { niyyah: 'To meet Allah having guarded my prayer' }],
-  ['deen', 'Read Quran', 0.8, 'quran'],
-  ['deen', 'Morning & evening adhkar', 0.7, 'adhkar'],
-  ['deen', 'Night prayer', 0.45, 'qiyam'],
-  ['deen', 'Memorize Surah al-Mulk', 0.6, { levels: { rajab: '2 ayat a day', shaban: '3 ayat a day', ramadan: 'Review what I have', keep: 'Review weekly' }, small: 'Review 1 ayah' }],
+  ['ibadah', 'Pray every salah on time', 0.9, { niyyah: 'To meet Allah having guarded my prayer' }],
+  ['ibadah', 'Read Quran', 0.8, 'quran'],
+  ['ibadah', 'Morning & evening adhkar', 0.7, 'adhkar'],
+  ['ibadah', 'Night prayer', 0.45, 'qiyam'],
+  ['ibadah', 'Memorize Surah al-Mulk', 0.6, { levels: { rajab: '2 ayat a day', shaban: '3 ayat a day', ramadan: 'Review what I have', keep: 'Review weekly' }, small: 'Review 1 ayah' }],
   ['health', 'Walk 30 minutes', 0.35, { levels: { rajab: '20 minutes', shaban: '30 minutes', ramadan: '20 minutes after taraweeh', keep: '30 minutes' }, small: '10 minutes' }],
   ['health', 'Sleep earlier', 0.38, 'sleep'],
   ['health', 'Drink water', 0.72, 'water'],
@@ -113,7 +113,7 @@ export function buildMonthSample() {
     entries: values.map((value, i) => ({ id: uid(), date: toISO(day(Math.min(28, i * 7))), value })),
   });
   s.measures = [
-    readings('Quran memorized', 'pages', 'deen', 'up', [4, 6, 7, 9, 11]),
+    readings('Quran memorized', 'pages', 'ibadah', 'up', [4, 6, 7, 9, 11]),
     readings('Charity given', '$', 'money', 'up', [0, 20, 40, 65, 90]),
     readings('Weight', 'kg', 'health', 'down', [82.4, 82.0, 81.7, 81.9, 81.2]),
     readings('Screen time', 'min/day', 'health', 'down', [215, 190, 200, 165, 140]),
