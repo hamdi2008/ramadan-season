@@ -424,6 +424,17 @@ body:has(.setup.dark) { background: var(--hero); }
 .sample .row-actions { display: flex; align-items: center; gap: var(--s2); }
 .welcome-tip { font-size: 13px; color: var(--hero-muted); background: rgba(255,255,255,.08); border-radius: 12px; padding: 10px 12px; margin: var(--s3) 0 0; }
 /* Habit editor: which months, and how much */
-.month-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.month-hint { margin: -2px 0 8px; }
+.month-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.month-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 76px; padding: 10px 12px; text-align: left;
+  border-radius: 14px; border: 1.5px dashed var(--faint); background: transparent; color: var(--muted); }
+.month-tile b { font-size: 14px; font-weight: 600; }
+.month-tile small { font-size: 12px; }
+.month-tile .mt-box { width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--faint); position: relative; margin-bottom: 4px; }
+.month-tile[aria-checked="true"] { border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--ink); }
+.month-tile[aria-checked="true"] small { color: var(--accent); font-weight: 600; }
+.month-tile[aria-checked="true"] .mt-box { background: var(--accent); border-color: var(--accent); }
+.month-tile[aria-checked="true"] .mt-box::after { content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+@media (max-width: 420px) { .month-tiles { grid-template-columns: repeat(2, 1fr); } }
 .month-summary { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--ink); }
 .grow-levels { margin-top: 10px; }

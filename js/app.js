@@ -1,16 +1,16 @@
-import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612120947';
+import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612120952';
 import {
   STAGES, season, seasonRange, seasonYearOf, monthRange,
   toISO, fromISO, addDays, daysBetween, mondayOf, formatDay, shortDay,
-} from './hijri.js?v=202612120947';
+} from './hijri.js?v=202612120952';
 import {
   freshState, defaultAreas, habitFrom, prepTasksFor, uid, dueOn, levelFor, isDone, markOf, weekCount, freqLabel, autoStart, setStatus, startStage, pauseHabit, migrate, BUILD_STAGES,
   habitStats, periodStats, sortedEntries, measureChange, formatValue,
-} from './model.js?v=202612120947';
-import { buildSample, SAMPLE_DATE } from './sample.js?v=202612120947';
-import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612120947';
-import * as cloud from './cloud.js?v=202612120947';
-import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612120947';
+} from './model.js?v=202612120952';
+import { buildSample, SAMPLE_DATE } from './sample.js?v=202612120952';
+import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612120952';
+import * as cloud from './cloud.js?v=202612120952';
+import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612120952';
 
 export const APP_NAME = 'Ramadan Season';
 
@@ -1205,7 +1205,9 @@ function habitEditor() {
       ${f.type === 'weekly' ? `<div class="inline-stepper"><span>Times a week</span><button class="round sm" data-action="draftTimes" data-d="-1" aria-label="Fewer">−</button><output>${f.times || 1}</output><button class="round sm" data-action="draftTimes" data-d="1" aria-label="More">+</button></div>` : ''}
     </div>
     <div><div class="small-label">Which months</div>
-      <div class="chips month-chips">${SEASON_MONTHS.map(([k, l]) => `<button class="chip" data-action="draftMonth" data-k="${k}" ${pressed(d.months[k])}>${l}</button>`).join('')}</div>
+      <p class="muted fine month-hint">Tap a month to turn it on or off.</p>
+      <div class="month-tiles">${SEASON_MONTHS.map(([k, l]) => `<button class="month-tile" data-action="draftMonth" data-k="${k}" role="switch" aria-checked="${!!d.months[k]}" aria-label="${l}: ${d.months[k] ? 'on' : 'resting'}">
+        <span class="mt-box" aria-hidden="true"></span><b>${l}</b><small>${d.months[k] ? 'On' : 'Rests'}</small></button>`).join('')}</div>
       <p class="fine month-summary">${esc(monthsSentence(d.months))}</p></div>
     <div><div class="small-label">${d.kind === 'drop' ? 'Your limit' : 'How much'}</div>
       <div class="seg">${(d.kind === 'drop' ? [[false, 'Same every month'], [true, 'Tighter each month']] : [[false, 'Same every month'], [true, 'Grows each month']])
