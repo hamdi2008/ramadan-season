@@ -1,7 +1,7 @@
 // The owner's admin page: anonymous counts and feedback. The database only gives this
 // data to accounts listed as admins, so the page itself can be public.
-import * as cloud from './cloud.js?v=202612121002';
-import { NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612121002';
+import * as cloud from './cloud.js?v=202612121009';
+import { NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612121009';
 
 const el = document.getElementById('admin');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

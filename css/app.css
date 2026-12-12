@@ -443,3 +443,8 @@ body:has(.setup.dark) { background: var(--hero); }
 .month-tile .mt-now { font-size: 11px; font-weight: 700; color: var(--on-accent); background: var(--accent); border-radius: 999px; padding: 2px 8px; }
 .month-tile .mt-date { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .month-tile { min-height: 96px; }
+.heat.early { background: var(--quiet); color: var(--muted); font-weight: 500; }
+/* Everyday dates under each Hijri month on the season bar */
+.season > div { gap: 6px; }
+.season .season-date { display: block; margin-top: -3px; font-size: 11px; font-weight: 400; opacity: .8; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 420px) { .season .season-date { font-size: 10px; } }

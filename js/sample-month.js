@@ -1,9 +1,9 @@
 // A second sample journey ("Bilal"): someone who set up on 1 Rajab 1448 and has used the app
 // for one month, viewed on 2 Shaʿban. It shows what a new user's recaps, measurements and
 // getting-ready list look like after a month. Rebuilt every time, never saved. Not a real person.
-import { TEMPLATES, CUTBACKS, PREP_TASKS } from './data.js?v=202612121002';
-import { freshState, defaultAreas, makeArea, habitFrom, prepTasksFor, uid } from './model.js?v=202612121002';
-import { toISO, fromISO, addDays } from './hijri.js?v=202612121002';
+import { TEMPLATES, CUTBACKS, PREP_TASKS } from './data.js?v=202612121009';
+import { freshState, defaultAreas, makeArea, habitFrom, prepTasksFor, uid } from './model.js?v=202612121009';
+import { toISO, fromISO, addDays } from './hijri.js?v=202612121009';
 
 export const MONTH_START = '2026-12-10'; // 1 Rajab 1448
 export const MONTH_DATE = '2027-01-10'; // 2 Shaʿban 1448

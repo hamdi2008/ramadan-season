@@ -1,16 +1,16 @@
-import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612121002';
+import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612121009';
 import {
   STAGES, season, seasonRange, seasonYearOf, monthRange,
   toISO, fromISO, addDays, daysBetween, mondayOf, formatDay, shortDay,
-} from './hijri.js?v=202612121002';
+} from './hijri.js?v=202612121009';
 import {
   freshState, defaultAreas, habitFrom, prepTasksFor, uid, dueOn, levelFor, isDone, markOf, weekCount, freqLabel, autoStart, setStatus, startStage, pauseHabit, migrate, BUILD_STAGES,
   habitStats, periodStats, sortedEntries, measureChange, formatValue,
-} from './model.js?v=202612121002';
-import { buildSample, SAMPLE_DATE } from './sample.js?v=202612121002';
-import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612121002';
-import * as cloud from './cloud.js?v=202612121002';
-import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612121002';
+} from './model.js?v=202612121009';
+import { buildSample, SAMPLE_DATE } from './sample.js?v=202612121009';
+import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612121009';
+import * as cloud from './cloud.js?v=202612121009';
+import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612121009';
 
 export const APP_NAME = 'Ramadan Season';
 
@@ -127,6 +127,21 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const pct = (n) => (n == null ? '—' : `${n}%`);
+
+// A percentage needs about a week of days to mean anything: ticking a new habit once is
+// "100%". Until then, show plain counts like "2 of 3".
+const EARLY_DAYS = 7;
+function trackedDays(from, to) {
+  const starts = state.habits.flatMap((h) => (h.periods || []).map((p) => p.from)).sort();
+  if (!starts.length) return 0;
+  const a = from > fromISO(starts[0]) ? from : fromISO(starts[0]);
+  const now = today();
+  const b = to < now ? to : now;
+  return b < a ? 0 : daysBetween(a, b) + 1;
+}
+const isEarly = (from, to) => trackedDays(from, to) < EARLY_DAYS;
+// "4 of 5" early on, "80%" once there's enough to go on.
+const keptLabel = (st, early) => (!st.due ? '—' : early ? `${st.done} of ${st.due}` : `${st.pct}%`);
 const areaName = (id) => state.areas.find((a) => a.id === id)?.name || 'Other';
 const findBy = (list, id) => list.find((x) => x.id === id);
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -190,7 +205,8 @@ function seasonBar(date, dark = false) {
       cls = 'now';
       style = ` style="--fill:${(((daysBetween(a, date) + 1) / daysBetween(a, b)) * 100).toFixed(1)}%"`;
     }
-    return `<div class="${k} ${cls}"${style}><div class="track"></div>${l}</div>`;
+    const md = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return `<div class="${k} ${cls}"${style}><div class="track"></div>${l}<span class="season-date">${md(a)} – ${md(addDays(b, -1))}</span></div>`;
   }).join('')}</div>`;
 }
 
@@ -807,7 +823,7 @@ function dashMonth() {
   for (let d = r.start; d <= r.end; d = addDays(d, 1)) days.push(d);
   const rows = state.habits.filter((h) => days.some((d) => dueOn(h, d, off()))).map((h) => {
     const hs = habitStats(state, h, r.start, r.end, today());
-    return `<div class="month-habit"><div class="section-head"><b>${esc(h.title)}</b><span class="pct">${pct(hs.pct)}</span></div>
+    return `<div class="month-habit"><div class="section-head"><b>${esc(h.title)}</b><span class="pct">${hs.due && hs.due < EARLY_DAYS ? `${hs.done} of ${hs.due}` : pct(hs.pct)}</span></div>
       <div class="strip">${days.map((d) => {
         const iso = toISO(d);
         if (!dueOn(h, d, off())) return '<i class="off"></i>';
@@ -816,7 +832,7 @@ function dashMonth() {
   }).join('');
   const tasks = state.tasks.filter((t) => t.due >= toISO(r.start) && t.due <= toISO(r.end));
   return `${periodSwitch(r.label, true)}
-    <section class="section"><div class="section-head"><h2 class="h2">${esc(r.label.split(' ')[0])}</h2><span class="muted">${pct(periodStats(state, r.start, r.end, today()).pct)} consistent</span></div>
+    <section class="section"><div class="section-head"><h2 class="h2">${esc(r.label.split(' ')[0])}</h2><span class="muted">${(() => { const st = periodStats(state, r.start, r.end, today()); return isEarly(r.start, r.end) ? `${keptLabel(st, true)} done` : `${pct(st.pct)} consistent`; })()}</span></div>
       ${rows || '<p class="muted">No habits this month.</p>'}</section>
     ${tasks.length ? `<section class="section"><h2 class="h2">Due this month</h2>${tasks.map((t) => taskRow(t)).join('')}</section>` : ''}`;
 }
@@ -830,11 +846,12 @@ function growthTable(sy) {
     if (!cells.some((c) => c && c.due)) return '';
     return `<tr><th>${esc(h.title)}</th>${cells.map((c) => {
       if (!c || !c.due) return '<td><span class="muted">—</span></td>';
+      if (c.due < EARLY_DAYS) return `<td><span class="heat early" title="Percentages start after a week">${c.done}/${c.due}</span></td>`;
       const p = c.pct / 100;
       return `<td><span class="heat ${p > 0.55 ? 'light' : ''}" style="--a:${(0.12 + p * 0.88).toFixed(2)}">${c.pct}%</span></td>`;
     }).join('')}</tr>`;
   }).join('');
-  return `<table class="growth"><thead><tr><th></th>${STAGES.map((s) => `<th>${s.label}</th>`).join('')}</tr></thead>
+  return `<p class="muted fine">For a habit’s first week this shows days done (like 3/4), then a percentage.</p><table class="growth"><thead><tr><th></th>${STAGES.map((s) => `<th>${s.label}</th>`).join('')}</tr></thead>
     <tbody>${rows || '<tr><td colspan="5" class="muted">No habits tracked in this season yet.</td></tr>'}</tbody></table>`;
 }
 
@@ -1014,8 +1031,9 @@ function viewRecaps() {
   return `${pageHead('Recaps', 'Written for you from your check-ins, measurements and reflections.')}${tabs}${body}`;
 }
 
-function summarySentence(st, noun) {
+function summarySentence(st, noun, early = false) {
   if (st.due === 0) return 'Nothing was tracked in this period.';
+  if (early) return `You’ve done ${st.done} of ${st.due} ${noun} so far. Percentages start after your first week.`;
   if (st.pct >= 80) return `You kept ${st.pct}% of your habits ${noun}. Masha’Allah. Protect it.`;
   if (st.pct >= 50) return `You kept ${st.pct}% of your habits ${noun}. Steady. Small days count.`;
   return `You kept ${st.pct}% of your habits ${noun}. See what got in the way, and make tomorrow smaller.`;
@@ -1048,16 +1066,17 @@ function recapBody(r) {
   const st = periodStats(state, r.start, r.end, now);
   const fIso = toISO(r.start);
   const tIso = toISO(r.end);
-  const ranked = [...st.rows].filter((x) => x.due >= 3).sort((a, b) => b.pct - a.pct);
+  const early = isEarly(r.start, r.end);
+  const ranked = [...st.rows].filter((x) => x.due >= EARLY_DAYS).sort((a, b) => b.pct - a.pct);
   const measures = state.measures.map((m) => ({ m, ch: measureChange(m, r.start, r.end) })).filter((x) => x.ch && x.ch.count);
-  return `<p class="sentence">${esc(summarySentence(st, r.noun))}</p>
+  return `<p class="sentence">${esc(summarySentence(st, r.noun, early))}</p>
     <div class="stats3"><div><strong>${st.done}</strong><span class="label">Completed</span></div>
       <div><strong class="muted">${st.missed}</strong><span class="label">Missed</span></div>
-      <div><strong>${pct(st.pct)}</strong><span class="label">Consistency</span></div></div>
+      <div><strong>${early ? '—' : pct(st.pct)}</strong><span class="label">Consistency</span></div></div>
     ${ranked.length > 1 ? `<div class="two-notes"><div><span class="label">Strongest</span><b>${esc(ranked[0].h.title)}</b> <span class="muted">${ranked[0].pct}%</span></div>
       <div><span class="label">Needs care</span><b>${esc(ranked[ranked.length - 1].h.title)}</b> <span class="muted">${ranked[ranked.length - 1].pct}%</span></div></div>` : ''}
     ${st.rows.length ? `<section class="section"><h2 class="h2">Consistency</h2>${st.rows.map((x) => `<div class="split-row">
-      <div class="section-head"><b>${esc(x.h.title)}</b><span class="muted">${pct(x.pct)}</span></div>
+      <div class="section-head"><b>${esc(x.h.title)}</b><span class="muted">${x.due < EARLY_DAYS ? `${x.done} of ${x.due}` : pct(x.pct)}</span></div>
       <div class="bar--split"><span class="full" style="width:${(x.full / x.due) * 100}%"></span><span class="small" style="width:${(x.small / x.due) * 100}%"></span></div></div>`).join('')}</section>` : ''}
     ${measures.length ? `<section class="section"><h2 class="h2">Measurements</h2>${measures.map(({ m, ch }) => `<div class="row"><span>${esc(m.name)}<br><small class="muted">${esc(formatValue(ch.start, m.unit))} → ${esc(formatValue(ch.end, m.unit))}</small></span>
       <b>${ch.diff === 0 ? 'No change' : `${ch.diff > 0 ? '↑' : '↓'} ${esc(formatValue(Math.abs(round2(ch.diff)), m.unit))}`}</b></div>`).join('')}</section>` : ''}
@@ -1292,7 +1311,7 @@ function viewSeason() {
     ${seasonBar(now)}
     <section class="section hub">
       ${hubRow('week', 'This week', wk.due ? `${wk.done} of ${wk.due} done so far` : 'Your habits, day by day')}
-      ${hubRow('month', 'This month', mst.done ? `${mst.pct}% kept in ${esc(mo.label.split(' ')[0])}` : esc(mo.label))}
+      ${hubRow('month', 'This month', mst.done ? `${keptLabel(mst, isEarly(mo.start, mo.end))} ${isEarly(mo.start, mo.end) ? 'done' : 'kept'} in ${esc(mo.label.split(' ')[0])}` : esc(mo.label))}
       ${hubRow('grow', 'How it’s growing', 'Each habit through Rajab, Shaʿban, Ramadan and Shawwal')}
       ${firstRecap ? hubRow('recaps', 'Recaps', 'Your weeks, months and seasons, looked back on')
         : `<div class="row link-row off"><span><b>Recaps</b><br><small class="muted">Your first recap comes after your first week</small></span></div>`}
