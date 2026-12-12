@@ -1,6 +1,6 @@
 // Data model and the maths behind the dashboard and recaps.
-import { DEFAULT_AREAS, PREP_TASKS } from './data.js?v=202612121009';
-import { toISO, fromISO, addDays, mondayOf, seasonRange, seasonYearOf, stageOf } from './hijri.js?v=202612121009';
+import { DEFAULT_AREAS, PREP_TASKS } from './data.js?v=202612121748';
+import { toISO, fromISO, addDays, mondayOf, seasonRange, seasonYearOf, stageOf } from './hijri.js?v=202612121748';
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -27,6 +27,8 @@ export function freshState() {
     mend: [],
     duas: [],
     plan: { suhoor: '', sleep: '', work: '', iftar: '', quran: '', night: '' },
+    give: freshGive(),
+    serve: { items: [] },
     settings: { offset: 0 },
   };
 }
@@ -117,7 +119,14 @@ export function pauseHabit(h, todayIso, why = '', resumeOn = null) {
 }
 
 // Old saves called the worship area "Deen". Ibadah is the part of the deen this app tracks.
+// Charity: a goal, a private log of what was given, and causes saved from LaunchGood.
+export function freshGive() {
+  return { goal: '', currency: 'USD', log: [], saved: [] };
+}
+
 export function migrate(s) {
+  s.give = { ...freshGive(), ...s.give };
+  s.serve = { items: [], ...s.serve };
   for (const a of s.areas || []) {
     if (a.key === 'deen') { a.key = 'ibadah'; if (a.name === 'Deen') a.name = 'Ibadah'; }
   }

@@ -8,6 +8,15 @@ const SUPABASE_KEY = 'sb_publishable_-4zCQzoOu0Bt1Czb-an8UQ_fB9MypJJ';
 
 let client = null;
 
+// Charity causes (LaunchGood) and verses and hadith (Quran Foundation), through our own server
+// function, which holds those services' keys (supabase/functions/season-api). No sign-in needed.
+export async function seasonApi(params) {
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/season-api?${new URLSearchParams(params)}`, { headers: { apikey: SUPABASE_KEY } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Not available right now');
+  return j;
+}
+
 // Loaded only when someone signs in or is signed in, so the app stays light and works offline.
 async function sb() {
   if (!client) {

@@ -1,16 +1,16 @@
-import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612121009';
+import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612121748';
 import {
   STAGES, season, seasonRange, seasonYearOf, monthRange,
   toISO, fromISO, addDays, daysBetween, mondayOf, formatDay, shortDay,
-} from './hijri.js?v=202612121009';
+} from './hijri.js?v=202612121748';
 import {
   freshState, defaultAreas, habitFrom, prepTasksFor, uid, dueOn, levelFor, isDone, markOf, weekCount, freqLabel, autoStart, setStatus, startStage, pauseHabit, migrate, BUILD_STAGES,
   habitStats, periodStats, sortedEntries, measureChange, formatValue,
-} from './model.js?v=202612121009';
-import { buildSample, SAMPLE_DATE } from './sample.js?v=202612121009';
-import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612121009';
-import * as cloud from './cloud.js?v=202612121009';
-import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612121009';
+} from './model.js?v=202612121748';
+import { buildSample, SAMPLE_DATE } from './sample.js?v=202612121748';
+import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612121748';
+import * as cloud from './cloud.js?v=202612121748';
+import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612121748';
 
 export const APP_NAME = 'Ramadan Season';
 
@@ -35,7 +35,7 @@ const todayIso = () => toISO(today());
 
 // The sample journey is rebuilt every time and never saved.
 function load() {
-  if (demo) return SAMPLES[demo][0]();
+  if (demo) return migrate(SAMPLES[demo][0]());
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
@@ -1263,12 +1263,264 @@ function habitEditor() {
     ${isNew ? '' : `<button class="btn--text btn--danger erase" data-action="habitDelete">${ui.armed === 'habit' ? 'Tap again: this deletes its history too' : 'Delete habit'}</button>`}`;
 }
 
+// ---------- give and serve ----------
+// Charity and volunteering. What you give and the hours you serve are private: kept with your
+// season like everything else. Causes come from LaunchGood, and verses and hadith from
+// Quran Foundation, through the app's own server function, which keeps their keys.
+
+// Each verse here has hadith linked to it by Quran Foundation.
+const GIVE_VERSES = ['2:261', '2:274', '3:92', '2:3', '57:7', '64:16', '76:8', '2:177', '2:272', '2:273', '63:10', '59:9', '47:38'];
+const SERVE_VERSES = ['5:2', '99:7', '3:104', '4:114', '107:7', '76:8'];
+const SURAHS = { 2: 'Al-Baqarah', 3: 'Āl ʿImrān', 4: 'An-Nisāʾ', 5: 'Al-Māʾidah', 47: 'Muḥammad', 57: 'Al-Ḥadīd', 59: 'Al-Ḥashr', 63: 'Al-Munāfiqūn', 64: 'At-Taghābun', 76: 'Al-Insān', 99: 'Az-Zalzalah', 107: 'Al-Māʿūn' };
+const CURRENCIES = ['USD', 'CAD', 'GBP', 'EUR', 'AUD', 'NZD', 'ZAR', 'AED', 'SAR', 'QAR', 'KWD', 'MYR', 'IDR', 'PKR', 'INR', 'BDT', 'TRY', 'EGP', 'NGN', 'KES'];
+const CAUSE_CATS = [['', 'All'], ['food-water', 'Food and water'], ['mosque-community', 'Masjid and community'], ['orphans', 'Orphans'],
+  ['education', 'Education'], ['health', 'Health'], ['refugee', 'Refugees'], ['emergency-relief', 'Emergencies'], ['women', 'Women']];
+const CAUSE_SORTS = [['', 'Best match'], ['almost_funded', 'Close to their goal'], ['needs_love', 'Need support'], ['newest', 'Newest']];
+const SERVE_IDEAS = ['Serve iftar at the masjid', 'Help at a food bank', 'Visit someone who is ill', 'Check on an elderly neighbour',
+  'Teach children Quran', 'Clean the masjid', 'Pack Eid gifts for children', 'Help at a shelter or refugee centre'];
+
+// Verses and hadith are kept on this device once fetched, so they show offline too.
+const VERSE_KEY = 'ramadan-season:verses';
+const remote = { verses: JSON.parse(localStorage.getItem(VERSE_KEY) || '{}'), hadith: {}, pending: new Set() };
+const find = { q: '', cat: '', zakat: false, sort: 'almost_funded', near: null, items: [], more: false, next: 0, loading: false, error: null, started: false, nearNote: null };
+
+function fetchRemote(kind, key) {
+  const id = `${kind}:${key}`;
+  if (remote.pending.has(id)) return;
+  remote.pending.add(id);
+  cloud.seasonApi({ kind, key })
+    .then((j) => {
+      if (kind === 'verse') {
+        remote.verses[key] = j;
+        localStorage.setItem(VERSE_KEY, JSON.stringify(remote.verses));
+      } else remote.hadith[key] = j.items || [];
+    })
+    .catch(() => { if (kind === 'hadith') remote.hadith[key] = 'error'; })
+    .finally(() => { if (ui.tab === 'give') rerender(); });
+}
+
+const dayNumber = () => Math.floor(Date.parse(todayIso()) / 864e5);
+function verseCard(list) {
+  const key = list[(dayNumber() + (ui.verseShift || 0)) % list.length];
+  const v = remote.verses[key];
+  if (!v) { fetchRemote('verse', key); return '<figure class="verse loading" aria-hidden="true"><p class="muted">…</p></figure>'; }
+  const surah = SURAHS[key.split(':')[0]] || 'Surah';
+  const h = remote.hadith[key];
+  const open = ui.hadithOpen === key;
+  return `<figure class="verse">
+    <p class="verse-ar" lang="ar" dir="rtl">${esc(v.arabic)}</p>
+    <blockquote class="verse-en">${esc(v.english)}</blockquote>
+    <figcaption>${esc(surah)} ${esc(key)} · ${esc(v.translation)} · <a href="${esc(v.link)}" target="_blank" rel="noopener">Quran.com ↗</a></figcaption>
+    <div class="row-actions verse-actions">
+      <button class="btn--text muted" data-action="hadith" data-key="${esc(key)}">${open ? 'Hide hadith' : 'Hadith on this verse'}</button>
+      <button class="btn--text muted" data-action="verseNext">Another verse →</button>
+    </div>
+    ${open ? `<div class="hadith-list">${h === undefined ? '<p class="muted">Loading…</p>'
+      : h === 'error' || !h.length ? '<p class="muted">No hadith linked to this verse yet.</p>'
+      : h.map((x) => `<div class="hadith"><p>${esc(x.text)}</p><small class="muted">${esc(x.source)}${x.grade ? ` · ${esc(x.grade)}` : ''}</small></div>`).join('')}
+      <small class="muted">Hadith references from Quran Foundation.</small></div>` : ''}
+  </figure>`;
+}
+
+function money(n, cur) {
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, maximumFractionDigits: n % 1 ? 2 : 0 }).format(n); } catch { return `${n} ${cur}`; }
+}
+// This season's gifts: from the start of Rajab to the end of Shawwal.
+function seasonGifts() {
+  const r = seasonRange(seasonYearOf(today(), off()), off());
+  const from = toISO(r.rajab);
+  const to = toISO(addDays(r.end, -1));
+  return state.give.log.filter((g) => g.date >= from && g.date <= to).sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
+function giveTabs() {
+  const tabs = [['give', 'Give'], ['find', 'Find a cause'], ['serve', 'Serve']];
+  return `<div class="underline-tabs">${tabs.map(([k, l]) => `<button data-action="giveTab" data-k="${k}" ${pressed((ui.giveTab || 'give') === k)}>${l}</button>`).join('')}</div>`;
+}
+
+function viewGive() {
+  const sub = ui.giveTab || 'give';
+  const views = { give: giveMine, find: giveFind, serve: giveServe };
+  return `${pageHead('Give and serve', 'Charity and volunteering, through the season.')}${giveTabs()}${views[sub]()}`;
+}
+
+function giveMine() {
+  const g = state.give;
+  const gifts = seasonGifts();
+  const cur = g.currency || 'USD';
+  const total = gifts.filter((x) => (x.currency || cur) === cur).reduce((n, x) => n + x.amount, 0);
+  const goal = Number(g.goal) || 0;
+  const s = season(today(), off());
+  return `${verseCard(GIVE_VERSES)}
+    <section class="section"><div class="section-head"><h2 class="h2">This season</h2><span class="muted">Only you see this</span></div>
+      <p class="give-total"><b>${esc(money(total, cur))}</b> <span class="muted">given${goal ? ` of ${esc(money(goal, cur))}` : ''} · ${plural(gifts.length, 'gift')}</span></p>
+      ${goal ? bar((total / goal) * 100) : ''}
+      <div class="two give-goal">
+        <label class="small-label">My goal this season<input class="input" type="number" min="0" step="any" inputmode="decimal" data-bind="give.goal" value="${esc(g.goal)}" placeholder="Optional"></label>
+        <label class="small-label">Currency<select class="input" data-bind="give.currency">${CURRENCIES.map((c) => `<option ${c === cur ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      </div>
+    </section>
+
+    <section class="section"><h2 class="h2">Log a gift</h2>
+      <p class="muted small">This only records a gift you’ve already made. No money moves.</p>
+      <form class="stack" data-form="gift">
+        <div class="two"><input class="input" name="amount" type="number" min="0" step="any" inputmode="decimal" placeholder="Amount (${esc(cur)})" required aria-label="Amount">
+          <input class="input" name="date" type="date" value="${todayIso()}" aria-label="Date"></div>
+        <input class="input" name="to" placeholder="Where it went, like the masjid or a cause (optional)" autocomplete="off">
+        <button class="btn btn--primary">Add</button>
+      </form>
+      ${gifts.map((x) => `<div class="row"><span><b>${esc(money(x.amount, x.currency || cur))}</b>${x.to ? ` <span class="muted">· ${esc(x.to)}</span>` : ''}<br><small class="muted">${esc(formatDay(fromISO(x.date)))}</small></span>
+        <button class="btn--text x" data-action="giftRemove" data-id="${x.id}" aria-label="Remove">×</button></div>`).join('')}
+    </section>
+
+    ${g.saved.length ? `<section class="section"><div class="section-head"><h2 class="h2">Causes you saved</h2><span class="muted">${g.saved.length}</span></div>
+      ${g.saved.map((c) => causeCard(c, true)).join('')}</section>` : ''}
+
+    <section class="section"><div class="card give-next">
+      <p><b>${s.phase === 'ramadan' ? 'Looking for somewhere to give tonight?' : 'Looking for somewhere to give?'}</b><br>
+      <span class="muted">Search real causes on LaunchGood, including ones checked for Zakat.</span></p>
+      <button class="btn" data-action="giveTab" data-k="find">Find a cause</button></div></section>`;
+}
+
+function causeCard(c, saved = false) {
+  const url = /^https:\/\//.test(c.url || '') ? c.url : 'https://www.launchgood.com';
+  const isSaved = state.give.saved.some((x) => x.id === c.id);
+  const raised = c.raised ? money(c.raised.amountMinor / 100, c.raised.currency) : '';
+  const goal = c.goal ? money(c.goal.amountMinor / 100, c.goal.currency) : '';
+  return `<article class="cause">
+    ${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : ''}
+    <div class="cause-body">
+      <h3>${esc(c.name)}</h3>
+      <p class="muted small">${esc([c.by, c.place].filter(Boolean).join(' · '))}</p>
+      ${startedText(c.started) ? `<p class="muted small">${startedText(c.started)}</p>` : ''}
+      ${c.percent != null ? `${bar(c.percent)}<p class="small"><b>${esc(raised)}</b> <span class="muted">raised${goal ? ` of ${esc(goal)}` : ''} · ${c.percent}%</span>${c.zakatVerified ? ' <span class="tag">Zakat-verified</span>' : ''}</p>`
+        : c.zakatVerified ? '<p><span class="tag">Zakat-verified</span></p>' : ''}
+      <div class="row-actions">
+        <a class="btn btn--accent" href="${esc(url)}" target="_blank" rel="noopener">Give on LaunchGood ↗</a>
+        <button class="btn--text ${isSaved ? '' : 'muted'}" data-action="causeSave" data-id="${esc(c.id)}">${isSaved ? (saved ? 'Remove' : 'Saved ✓') : 'Save'}</button>
+      </div>
+    </div>
+  </article>`;
+}
+
+// "Started 3 Dec", with the year only when it isn't this year.
+function startedText(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  // LaunchGood gives the day as midnight UTC, so read it in UTC to keep the same day everywhere.
+  const opts = { day: 'numeric', month: 'short', timeZone: 'UTC', ...(d.getUTCFullYear() !== today().getFullYear() ? { year: 'numeric' } : {}) };
+  return `Started ${d.toLocaleDateString(undefined, opts)}`;
+}
+
+function searchCauses(more = false) {
+  const p = { kind: 'causes' };
+  if (find.sort) p.sort = find.sort;
+  if (find.q) p.q = find.q;
+  if (find.cat) p.cat = find.cat;
+  if (find.zakat) p.zakat = '1';
+  if (find.near) p.near = find.near;
+  if (more) p.offset = String(find.next);
+  Object.assign(find, { loading: true, error: null, started: true });
+  if (!more) find.items = [];
+  cloud.seasonApi(p)
+    .then((j) => { find.items = more ? [...find.items, ...j.items] : j.items; Object.assign(find, { more: j.more, next: j.next }); })
+    .catch(() => { find.error = 'Causes can’t load right now. Check your connection and try again.'; })
+    .finally(() => { find.loading = false; if (ui.tab === 'give') rerender(); });
+}
+
+function giveFind() {
+  if (!find.started) searchCauses();
+  return `<section class="section find">
+      <form class="add-line" data-form="causeSearch"><input class="input" name="q" value="${esc(find.q)}" placeholder="Search, like iftar, water or a country" autocomplete="off" enterkeyhint="search"><button class="btn">Search</button></form>
+      <div class="chips find-cats">${CAUSE_CATS.map(([k, l]) => `<button class="chip" data-action="causeCat" data-k="${k}" ${pressed(find.cat === k)}>${l}</button>`).join('')}</div>
+      <div class="chips">
+        <button class="chip" data-action="causeZakat" ${pressed(find.zakat)}>${find.zakat ? '✓ ' : ''}Zakat-verified only</button>
+        <button class="chip" data-action="causeNear" ${pressed(!!find.near)}>${find.near ? '✓ Near me' : 'Near me'}</button>
+      </div>
+      ${find.nearNote ? `<p class="muted small">${esc(find.nearNote)}</p>` : ''}
+      <div class="underline-tabs find-sort">${CAUSE_SORTS.filter(([k]) => k || find.q).map(([k, l]) => `<button data-action="causeSort" data-k="${k}" ${pressed(find.sort === k)}>${l}</button>`).join('')}</div>
+    </section>
+    <section class="section causes">
+      ${find.items.map((c) => causeCard(c)).join('')}
+      ${find.loading ? '<p class="muted">Loading causes…</p>' : ''}
+      ${find.error ? `<p class="overdue">${esc(find.error)}</p><button class="btn" data-action="causeRetry">Try again</button>` : ''}
+      ${!find.loading && !find.error && !find.items.length ? `<p class="muted">No open causes match that. Try fewer filters${find.near ? ' or turn off Near me' : ''}.</p>` : ''}
+      ${find.more && !find.loading ? '<button class="btn" data-action="causeMore">Show more</button>' : ''}
+      <p class="muted small credit">Causes from LaunchGood. You give on LaunchGood’s own page; this app never sees payments. Check a cause yourself before giving, especially for Zakat.</p>
+    </section>`;
+}
+
+const MONTH_PICK = [['rajab', 'Rajab'], ['shaban', 'Shaʿban'], ['ramadan', 'Ramadan'], ['keep', 'After Ramadan']];
+function nowMonth() {
+  const s = season(today(), off());
+  return s.phase === 'ramadan' ? 'ramadan' : s.phase === 'shawwal' ? 'keep' : (dueMonthOf() || 'rajab');
+}
+function dueMonthOf() {
+  const r = seasonRange(seasonYearOf(today(), off()), off());
+  const t = today();
+  if (t >= r.shaban && t < r.ramadan) return 'shaban';
+  if (t >= r.rajab && t < r.shaban) return 'rajab';
+  return null;
+}
+
+function giveServe() {
+  const items = state.serve.items;
+  const hoursOf = (it) => it.hours.reduce((n, x) => n + x.h, 0);
+  const total = items.reduce((n, it) => n + hoursOf(it), 0);
+  const have = new Set(items.map((it) => it.text.toLowerCase()));
+  const label = (k) => MONTH_PICK.find(([m]) => m === k)?.[1] || '';
+  return `${verseCard(SERVE_VERSES)}
+    <section class="section"><div class="section-head"><h2 class="h2">My volunteering</h2><span class="muted">${total ? `${round2(total)} hours` : 'Only you see this'}</span></div>
+      ${items.length ? '' : '<p class="muted">Pick something to do this season, then log your hours as you go.</p>'}
+      ${items.map((it) => `<div class="serve-item">
+        <div class="section-head"><span><b>${esc(it.text)}</b><br><small class="muted">${esc(label(it.month))}${hoursOf(it) ? ` · ${round2(hoursOf(it))} hours so far` : ''}</small></span>
+          <button class="btn--text x" data-action="serveRemove" data-id="${it.id}" aria-label="Remove">×</button></div>
+        <form class="record" data-form="hours" data-id="${it.id}">
+          <input class="input" name="h" type="number" min="0" step="0.25" inputmode="decimal" placeholder="Hours" required aria-label="Hours">
+          <input class="input date" name="date" type="date" value="${todayIso()}" aria-label="Date">
+          <button class="btn">Log</button></form>
+        ${it.hours.length ? `<details class="add-more"><summary>${plural(it.hours.length, 'time')} logged</summary>${[...it.hours].sort((a, b) => (a.date < b.date ? 1 : -1)).map((x) => `<div class="row"><span>${esc(formatDay(fromISO(x.date)))}</span>
+          <span>${round2(x.h)} h <button class="btn--text x" data-action="hoursRemove" data-id="${it.id}" data-entry="${x.id}" aria-label="Remove">×</button></span></div>`).join('')}</details>` : ''}
+      </div>`).join('')}
+    </section>
+
+    <section class="section"><h2 class="h2">Add something</h2>
+      <div class="chips">${SERVE_IDEAS.filter((t) => !have.has(t.toLowerCase())).map((t) => `<button class="chip" data-action="serveIdea" data-t="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>
+      <form class="stack serve-own" data-form="serve">
+        <input class="input" name="text" placeholder="Or your own, like help at my child’s school" autocomplete="off">
+        <div class="two"><select class="input" name="month" aria-label="Month">${MONTH_PICK.map(([k, l]) => `<option value="${k}" ${k === nowMonth() ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <button class="btn">Add</button></div>
+      </form>
+    </section>
+
+    <section class="section"><div class="card give-next">
+      <p><b>Local iftars and masjid projects</b><br><span class="muted">Causes near you on LaunchGood often need hands as well as money.</span></p>
+      <button class="btn" data-action="findLocal">Find near me</button></div></section>`;
+}
+
+function useLocation() {
+  if (!navigator.geolocation) { find.nearNote = 'This browser can’t share your location. Try searching a city instead.'; rerender(); return; }
+  find.nearNote = 'Finding where you are…';
+  rerender();
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      // Rounded to about 1 km before it leaves the phone, and never saved.
+      const r = (n) => Math.round(n * 100) / 100;
+      find.near = `${r(pos.coords.latitude)},${r(pos.coords.longitude)},50`;
+      find.nearNote = 'Causes within about 50 km. Your location isn’t saved.';
+      searchCauses();
+    },
+    () => { find.nearNote = 'Location is off, so try searching a city instead.'; find.near = null; rerender(); },
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
+  );
+}
+
 // ---------- render ----------
 
 const root = document.getElementById('app');
 
 function nav() {
-  const tabs = [['today', 'Today'], ['season', 'My season']];
+  const tabs = [['today', 'Today'], ['season', 'My season'], ['give', 'Give']];
   return `<nav class="tabs"><div class="brand">${APP_NAME}</div>${tabs.map(([k, label]) => `<button data-action="tab" data-tab="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav>`;
 }
 
@@ -1330,7 +1582,7 @@ function render() {
     root.innerHTML = viewSetup();
     return;
   }
-  const views = { today: viewToday, season: viewSeason };
+  const views = { today: viewToday, season: viewSeason, give: viewGive };
   root.innerHTML = `${sampleBanner()}<main class="screen screen--${ui.tab}${ui.sub ? '-sub' : ''}">${(views[ui.tab] || viewToday)()}</main>${nav()}`;
   root.querySelectorAll('textarea.reflect').forEach(autoGrow);
 }
@@ -1391,6 +1643,45 @@ const actions = {
   recap(el) { ui.recap = el.dataset.k; ui.rshift = 0; rerender(); },
   rshift(el) { ui.rshift += Number(el.dataset.d); rerender(); },
 
+  giveTab(el) { ui.giveTab = el.dataset.k; ui.hadithOpen = null; rerender(true); },
+  hadith(el) {
+    const k = el.dataset.key;
+    ui.hadithOpen = ui.hadithOpen === k ? null : k;
+    if (ui.hadithOpen && remote.hadith[k] === undefined) fetchRemote('hadith', k);
+    rerender();
+  },
+  verseNext() { ui.verseShift = (ui.verseShift || 0) + 1; ui.hadithOpen = null; rerender(); },
+  giftRemove(el) { state.give.log = state.give.log.filter((x) => x.id !== el.dataset.id); save(); rerender(); },
+  causeSave(el) {
+    const g = state.give;
+    const id = el.dataset.id;
+    if (g.saved.some((x) => x.id === id)) g.saved = g.saved.filter((x) => x.id !== id);
+    else {
+      const c = find.items.find((x) => x.id === id);
+      if (c) g.saved.push({ id: c.id, url: c.url, name: c.name, image: c.image, by: c.by, place: c.place, zakatVerified: c.zakatVerified, started: c.started });
+    }
+    save(); rerender();
+  },
+  causeCat(el) { find.cat = el.dataset.k; searchCauses(); rerender(); },
+  causeZakat() { find.zakat = !find.zakat; searchCauses(); rerender(); },
+  causeSort(el) { find.sort = el.dataset.k; searchCauses(); rerender(); },
+  causeNear() {
+    if (find.near) { find.near = null; find.nearNote = null; searchCauses(); rerender(); return; }
+    useLocation();
+  },
+  causeMore() { searchCauses(true); rerender(); },
+  causeRetry() { searchCauses(); rerender(); },
+  findLocal() { ui.giveTab = 'find'; Object.assign(find, { q: 'iftar', cat: '', sort: '', started: true }); rerender(true); useLocation(); },
+  serveIdea(el) { state.serve.items.push({ id: uid(), text: el.dataset.t, month: nowMonth(), hours: [] }); save(); rerender(); },
+  serveRemove(el) {
+    const key = `s${el.dataset.id}`;
+    if (ui.armed !== key) { ui.armed = key; el.textContent = 'Remove?'; el.classList.add('btn--danger'); return; }
+    state.serve.items = state.serve.items.filter((x) => x.id !== el.dataset.id); ui.armed = null; save(); rerender();
+  },
+  hoursRemove(el) {
+    const it = findBy(state.serve.items, el.dataset.id);
+    it.hours = it.hours.filter((x) => x.id !== el.dataset.entry); save(); rerender();
+  },
   intentEdit() { ui.intentEdit = true; rerender(); root.querySelector('.intention-input')?.focus(); },
   intentDone() { ui.intentEdit = false; save(); rerender(); },
   pauseOpen() { ui.pause = { why: '', ids: new Set(), until: 'open' }; rerender(); root.querySelector('.pause-card')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
@@ -1825,6 +2116,19 @@ const forms = {
       .then(() => afterSignIn(si.email))
       .catch((e) => { ui.signin = { ...si, step: 'code', error: cloud.cloudError(e) }; rerender(); });
   },
+  gift(fd) {
+    const amount = parseFloat(fd.amount);
+    if (!(amount > 0)) return;
+    state.give.log.push({ id: uid(), date: fd.date || todayIso(), amount, currency: state.give.currency || 'USD', to: (fd.to || '').trim().slice(0, 120) });
+  },
+  // A search is sorted by best match; with no search words, causes close to their goal come first.
+  causeSearch(fd) { find.q = (fd.q || '').trim().slice(0, 80); find.sort = find.q ? '' : 'almost_funded'; searchCauses(); },
+  serve(fd) { state.serve.items.push({ id: uid(), text: fd.text.slice(0, 120), month: fd.month || nowMonth(), hours: [] }); },
+  hours(fd, form) {
+    const h = parseFloat(fd.h);
+    if (!(h > 0)) return;
+    findBy(state.serve.items, form.dataset.id).hours.push({ id: uid(), date: fd.date || todayIso(), h: Math.min(24, h) });
+  },
   mend(fd) { state.mend.push({ id: uid(), name: fd.text, done: false }); },
   dua(fd) { state.duas.push({ id: uid(), text: fd.text }); },
   area(fd) { state.areas.push({ id: uid(), key: null, name: fd.text }); },
@@ -1847,7 +2151,7 @@ root.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
   if (!el || el.disabled) return;
   if (el.closest('form') && el.tagName === 'BUTTON') e.preventDefault();
-  if (ui.armed && !['erase', 'mDelete', 'areaDelete', 'habitDelete', 'cloudDelete'].includes(el.dataset.action)) ui.armed = null;
+  if (ui.armed && !['erase', 'mDelete', 'areaDelete', 'habitDelete', 'cloudDelete', 'serveRemove'].includes(el.dataset.action)) ui.armed = null;
   actions[el.dataset.action]?.(el, e);
 });
 
@@ -1880,6 +2184,7 @@ root.addEventListener('submit', (e) => {
 
 root.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.dataset.bind?.startsWith('give.')) { rerender(); return; }
   if (el.dataset.change !== 'import' || !el.files?.[0]) return;
   el.files[0].text().then((txt) => {
     try {

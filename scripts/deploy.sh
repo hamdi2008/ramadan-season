@@ -12,7 +12,7 @@ SITE="https://hamdi2008.github.io/ramadan-season"
 VER=$(python3 scripts/bump-version.py | awk '{print $2}')
 for f in js/*.js; do node --check "$f"; done
 
-git add index.html admin.html privacy.html manifest.webmanifest js css scripts *.png icon.svg 2>/dev/null || true
+git add index.html admin.html privacy.html manifest.webmanifest js css scripts supabase *.png icon.svg 2>/dev/null || true
 git commit -q -m "$MSG
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
