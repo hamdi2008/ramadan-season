@@ -1,16 +1,16 @@
-import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612120952';
+import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612121002';
 import {
   STAGES, season, seasonRange, seasonYearOf, monthRange,
   toISO, fromISO, addDays, daysBetween, mondayOf, formatDay, shortDay,
-} from './hijri.js?v=202612120952';
+} from './hijri.js?v=202612121002';
 import {
   freshState, defaultAreas, habitFrom, prepTasksFor, uid, dueOn, levelFor, isDone, markOf, weekCount, freqLabel, autoStart, setStatus, startStage, pauseHabit, migrate, BUILD_STAGES,
   habitStats, periodStats, sortedEntries, measureChange, formatValue,
-} from './model.js?v=202612120952';
-import { buildSample, SAMPLE_DATE } from './sample.js?v=202612120952';
-import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612120952';
-import * as cloud from './cloud.js?v=202612120952';
-import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612120952';
+} from './model.js?v=202612121002';
+import { buildSample, SAMPLE_DATE } from './sample.js?v=202612121002';
+import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612121002';
+import * as cloud from './cloud.js?v=202612121002';
+import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612121002';
 
 export const APP_NAME = 'Ramadan Season';
 
@@ -273,6 +273,20 @@ function monthsSentence(m) {
 function newHabitMonths() {
   const i = BUILD_STAGES.indexOf(season(today(), off()).stage);
   return Object.fromEntries(SEASON_MONTHS.map(([k]) => [k, k === 'keep' || i < 0 || BUILD_STAGES.indexOf(k) >= i]));
+}
+
+// The everyday (Gregorian) dates of each month in the coming or current season, for the month tiles.
+function monthDates() {
+  const t = today();
+  const s = season(t, off());
+  const after = t > s.range.ramadanEnd;
+  const r = after ? seasonRange(s.sy + 1, off()) : s.range;
+  const md = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const span = (a, b) => `${md(a)} – ${md(b)}`;
+  return {
+    dates: { rajab: span(r.rajab, addDays(r.shaban, -1)), shaban: span(r.shaban, addDays(r.ramadan, -1)), ramadan: span(r.ramadan, r.ramadanEnd), keep: `From ${md(r.shawwal)}` },
+    now: after ? 'keep' : t >= r.rajab ? s.stage : null,
+  };
 }
 
 // A short label for lists: "Ramadan only", "from Shaʿban", "Rajab to Ramadan".
@@ -1193,6 +1207,7 @@ function habitEditor() {
   }[status];
   const stages = [['rajab', 'Rajab'], ['shaban', 'Shaʿban'], ['ramadan', 'Ramadan'], ['keep', 'Shawwal and after']];
   const starts = [['now', 'Today'], ['ready', 'Ready later'], ['date', 'On a date']];
+  const md = monthDates();
   return `<header class="editor-head"><button class="btn--text" data-action="editCancel">Cancel</button>
       <b>${isNew ? 'New habit' : 'Edit habit'}</b>
       <button class="btn--text strong" data-action="editSave" ${d.title.trim() ? '' : 'disabled'}>Save</button></header>
@@ -1207,7 +1222,7 @@ function habitEditor() {
     <div><div class="small-label">Which months</div>
       <p class="muted fine month-hint">Tap a month to turn it on or off.</p>
       <div class="month-tiles">${SEASON_MONTHS.map(([k, l]) => `<button class="month-tile" data-action="draftMonth" data-k="${k}" role="switch" aria-checked="${!!d.months[k]}" aria-label="${l}: ${d.months[k] ? 'on' : 'resting'}">
-        <span class="mt-box" aria-hidden="true"></span><b>${l}</b><small>${d.months[k] ? 'On' : 'Rests'}</small></button>`).join('')}</div>
+        <span class="mt-top"><span class="mt-box" aria-hidden="true"></span>${md.now === k ? '<span class="mt-now">Now</span>' : ''}</span><b>${l}</b><span class="mt-date">${md.dates[k]}</span><small>${d.months[k] ? 'On' : 'Rests'}</small></button>`).join('')}</div>
       <p class="fine month-summary">${esc(monthsSentence(d.months))}</p></div>
     <div><div class="small-label">${d.kind === 'drop' ? 'Your limit' : 'How much'}</div>
       <div class="seg">${(d.kind === 'drop' ? [[false, 'Same every month'], [true, 'Tighter each month']] : [[false, 'Same every month'], [true, 'Grows each month']])

@@ -438,3 +438,8 @@ body:has(.setup.dark) { background: var(--hero); }
 @media (max-width: 420px) { .month-tiles { grid-template-columns: repeat(2, 1fr); } }
 .month-summary { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--ink); }
 .grow-levels { margin-top: 10px; }
+.month-tile .mt-top { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 4px; }
+.month-tile .mt-top .mt-box { margin-bottom: 0; }
+.month-tile .mt-now { font-size: 11px; font-weight: 700; color: var(--on-accent); background: var(--accent); border-radius: 999px; padding: 2px 8px; }
+.month-tile .mt-date { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.month-tile { min-height: 96px; }
