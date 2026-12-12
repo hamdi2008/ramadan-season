@@ -1,6 +1,6 @@
 // Data model and the maths behind the dashboard and recaps.
-import { DEFAULT_AREAS, PREP_TASKS } from './data.js?v=202612110601';
-import { toISO, fromISO, addDays, mondayOf, seasonRange, seasonYearOf, stageOf } from './hijri.js?v=202612110601';
+import { DEFAULT_AREAS, PREP_TASKS } from './data.js?v=202612120947';
+import { toISO, fromISO, addDays, mondayOf, seasonRange, seasonYearOf, stageOf } from './hijri.js?v=202612120947';
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
 

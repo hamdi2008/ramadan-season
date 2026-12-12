@@ -1,16 +1,16 @@
-import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612110601';
+import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612120947';
 import {
   STAGES, season, seasonRange, seasonYearOf, monthRange,
   toISO, fromISO, addDays, daysBetween, mondayOf, formatDay, shortDay,
-} from './hijri.js?v=202612110601';
+} from './hijri.js?v=202612120947';
 import {
   freshState, defaultAreas, habitFrom, prepTasksFor, uid, dueOn, levelFor, isDone, markOf, weekCount, freqLabel, autoStart, setStatus, startStage, pauseHabit, migrate, BUILD_STAGES,
   habitStats, periodStats, sortedEntries, measureChange, formatValue,
-} from './model.js?v=202612110601';
-import { buildSample, SAMPLE_DATE } from './sample.js?v=202612110601';
-import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612110601';
-import * as cloud from './cloud.js?v=202612110601';
-import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612110601';
+} from './model.js?v=202612120947';
+import { buildSample, SAMPLE_DATE } from './sample.js?v=202612120947';
+import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612120947';
+import * as cloud from './cloud.js?v=202612120947';
+import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612120947';
 
 export const APP_NAME = 'Ramadan Season';
 
@@ -247,6 +247,43 @@ function newSetupDraft() {
 }
 const chosenAreas = () => ui.s.areas.filter((a) => a.on);
 const MONTH_NAMES = { rajab: 'Rajab', shaban: 'Shaʿban', ramadan: 'Ramadan', keep: 'Shawwal' };
+
+// The four parts of a season a habit can belong to. "After Ramadan" runs from Shawwal until next Rajab.
+const SEASON_MONTHS = [['rajab', 'Rajab'], ['shaban', 'Shaʿban'], ['ramadan', 'Ramadan'], ['keep', 'After Ramadan']];
+const monthName = (k) => SEASON_MONTHS.find((x) => x[0] === k)[1];
+const monthsOf = (h) => Object.fromEntries(SEASON_MONTHS.map(([k]) => [k, !!levelFor(h, k)]));
+
+// A plain sentence for which months a habit is on.
+function monthsSentence(m) {
+  const builds = BUILD_STAGES.filter((k) => m[k]);
+  if (!builds.length) return m.keep ? 'Starts after Ramadan, and keeps going through the year.' : 'Pick at least one month.';
+  const first = builds[0], last = builds[builds.length - 1];
+  if (builds.length === 1 && !m.keep) {
+    return first === 'ramadan' ? 'Only in Ramadan. It rests after Eid and comes back next Ramadan.'
+      : `Only in ${monthName(first)}. It rests the rest of the year and comes back next ${monthName(first)}.`;
+  }
+  const gaps = BUILD_STAGES.slice(BUILD_STAGES.indexOf(first) + 1, BUILD_STAGES.indexOf(last)).filter((k) => !m[k]);
+  let out = first === 'rajab' ? 'From Rajab' : `Starts in ${monthName(first)}`;
+  if (gaps.length) out += `, rests in ${gaps.map(monthName).join(' and ')}`;
+  out += m.keep ? ', and keeps going after Ramadan.' : `, and stops after ${monthName(last)}. It comes back next ${monthName(first)}.`;
+  return out;
+}
+
+// A new habit starts this month and keeps going after Ramadan.
+function newHabitMonths() {
+  const i = BUILD_STAGES.indexOf(season(today(), off()).stage);
+  return Object.fromEntries(SEASON_MONTHS.map(([k]) => [k, k === 'keep' || i < 0 || BUILD_STAGES.indexOf(k) >= i]));
+}
+
+// A short label for lists: "Ramadan only", "from Shaʿban", "Rajab to Ramadan".
+function monthsShort(h) {
+  const m = monthsOf(h);
+  const builds = BUILD_STAGES.filter((k) => m[k]);
+  if (!builds.length) return m.keep ? 'after Ramadan' : '';
+  const first = builds[0], last = builds[builds.length - 1];
+  if (!m.keep) return builds.length === 1 ? `${monthName(first)} only` : `${monthName(first)} to ${monthName(last)}`;
+  return first === 'rajab' ? '' : `from ${monthName(first)}`;
+}
 // The months someone can still build up in: from this month to Ramadan (all three between seasons).
 function buildMonths() {
   const st = season(today(), off()).stage;
@@ -1087,7 +1124,7 @@ function yearsRecap() {
 function viewSettings() {
   if (ui.edit) return habitEditor();
   const groups = [['active', 'Active'], ['ready', 'Ready later'], ['paused', 'Paused'], ['stopped', 'Stopped']];
-  const since = (h) => (startStage(h) !== 'rajab' ? ` · from ${MONTH_NAMES[startStage(h)]}` : '')
+  const since = (h) => (monthsShort(h) ? ` · ${monthsShort(h)}` : '')
     + (h.status === 'paused' ? (h.resumeOn ? ` · back ${shortDay(fromISO(h.resumeOn))}` : '') : h.periods[0] ? ` · since ${shortDay(fromISO(h.periods[0].from))}` : h.startOn ? ` · starts ${shortDay(fromISO(h.startOn))}` : '');
   const t = theme();
   return `${pageHead('Settings', 'Everything here stays on this device.')}
@@ -1155,8 +1192,7 @@ function habitEditor() {
     stopped: [['active', 'Start again']], ready: [['active', 'Start now']],
   }[status];
   const stages = [['rajab', 'Rajab'], ['shaban', 'Shaʿban'], ['ramadan', 'Ramadan'], ['keep', 'Shawwal and after']];
-  const starts = [['now', 'Today'], ['ready', 'Ready later'], ['shawwal', 'After Eid'], ['date', 'On a date']];
-  const fromI = BUILD_STAGES.indexOf(d.from);
+  const starts = [['now', 'Today'], ['ready', 'Ready later'], ['date', 'On a date']];
   return `<header class="editor-head"><button class="btn--text" data-action="editCancel">Cancel</button>
       <b>${isNew ? 'New habit' : 'Edit habit'}</b>
       <button class="btn--text strong" data-action="editSave" ${d.title.trim() ? '' : 'disabled'}>Save</button></header>
@@ -1168,14 +1204,17 @@ function habitEditor() {
       ${f.type === 'days' ? `<div class="weekdays">${[1, 2, 3, 4, 5, 6, 0].map((n) => `<button class="chip" data-action="draftDay" data-n="${n}" ${pressed((f.days || []).includes(n))}>${WEEKDAYS[n].slice(0, 2)}</button>`).join('')}</div>` : ''}
       ${f.type === 'weekly' ? `<div class="inline-stepper"><span>Times a week</span><button class="round sm" data-action="draftTimes" data-d="-1" aria-label="Fewer">−</button><output>${f.times || 1}</output><button class="round sm" data-action="draftTimes" data-d="1" aria-label="More">+</button></div>` : ''}
     </div>
-    <div><div class="small-label">Starts in</div>
-      <div class="seg">${BUILD_STAGES.map((k) => `<button data-action="draftFrom" data-k="${k}" ${pressed(d.from === k)}>${MONTH_NAMES[k]}</button>`).join('')}</div>
-      <p class="muted fine">Build up towards Ramadan: start some habits in Rajab and add others in Shaʿban or Ramadan.</p></div>
-    <div><div class="small-label">${d.kind === 'drop' ? 'Your limit in each month' : 'How it grows'}</div>
-      <p class="muted fine">Leave a month empty to rest the habit then.</p>
-      <div class="levels">${stages.map(([k, l], j) => (j < fromI
-        ? `<div class="level off"><span>${l}</span><span class="muted">Not yet</span></div>`
-        : `<label class="level ${k === 'ramadan' ? 'gold' : ''}"><span>${k === 'ramadan' ? '<i class="dot"></i>' : ''}${l}</span><input data-draft="levels.${k}" value="${esc(d.levels[k])}" placeholder="—"></label>`)).join('')}</div></div>
+    <div><div class="small-label">Which months</div>
+      <div class="chips month-chips">${SEASON_MONTHS.map(([k, l]) => `<button class="chip" data-action="draftMonth" data-k="${k}" ${pressed(d.months[k])}>${l}</button>`).join('')}</div>
+      <p class="fine month-summary">${esc(monthsSentence(d.months))}</p></div>
+    <div><div class="small-label">${d.kind === 'drop' ? 'Your limit' : 'How much'}</div>
+      <div class="seg">${(d.kind === 'drop' ? [[false, 'Same every month'], [true, 'Tighter each month']] : [[false, 'Same every month'], [true, 'Grows each month']])
+        .map(([g, l]) => `<button data-action="draftGrow" data-g="${g ? 1 : 0}" ${pressed(!!d.grow === g)}>${l}</button>`).join('')}</div>
+      ${d.grow
+        ? `<div class="levels grow-levels">${SEASON_MONTHS.filter(([k]) => d.months[k]).map(([k, l]) => `<label class="level ${k === 'ramadan' ? 'gold' : ''}"><span>${k === 'ramadan' ? '<i class="dot"></i>' : ''}${l}</span><input data-draft="levels.${k}" value="${esc(d.levels[k])}" placeholder="${d.kind === 'drop' ? 'e.g. 30 min' : 'e.g. 2 pages'}"></label>`).join('')}</div>
+          <p class="muted fine">${d.kind === 'drop' ? 'Cut back a little more each month.' : 'Start small and step it up towards Ramadan.'}</p>`
+        : `<input class="input" data-draft="same" value="${esc(d.same)}" placeholder="${d.kind === 'drop' ? 'e.g. 30 minutes a day' : 'e.g. 2 pages (optional)'}" aria-label="${d.kind === 'drop' ? 'Your limit' : 'How much'}">
+          <p class="muted fine">${d.kind === 'drop' ? 'The most you’ll allow yourself each day.' : 'Optional. Leave it empty to just tick it each day.'}</p>`}</div>
     ${d.kind === 'drop' ? '' : `<label class="small-label">Small version, for hard days<input class="input" data-draft="small" value="${esc(d.small)}" placeholder="e.g. 1 page"></label>`}
     <label class="small-label">Niyyah<input class="input serif-italic" data-draft="niyyah" value="${esc(d.niyyah)}" placeholder="To be closer to the words of Allah"></label>
     <button class="check-row" data-action="draftFocus" ${pressed(d.focus)}><span><b>Today’s focus</b><small>Show it first, in the focus card</small></span><span class="box"></span></button>
@@ -1480,7 +1519,8 @@ const actions = {
   habitNew() {
     ui.edit = 'new';
     ui.draft = { title: '', kind: 'build', areaId: state.areas[0]?.id, freq: { type: 'daily', days: [1, 4], times: 3 },
-      levels: { rajab: '', shaban: '', ramadan: '', keep: '' }, small: '', niyyah: '', start: 'now', startDate: '', focus: false, from: buildMonths()[0] };
+      levels: { rajab: '', shaban: '', ramadan: '', keep: '' }, small: '', niyyah: '', start: 'now', startDate: '', focus: false,
+      months: newHabitMonths(), grow: false, same: '' };
     rerender(true);
   },
   habitEdit(el) {
@@ -1489,7 +1529,10 @@ const actions = {
     ui.draft = JSON.parse(JSON.stringify(h));
     ui.draft.freq = { days: [1, 4], times: 3, ...ui.draft.freq };
     ui.draft.focus = state.focusId === h.id;
-    ui.draft.from = startStage(h);
+    ui.draft.months = monthsOf(h);
+    const used = SEASON_MONTHS.map(([k]) => levelFor(h, k)).filter(Boolean);
+    ui.draft.grow = new Set(used).size > 1;
+    ui.draft.same = used[0] && !plainLevel(used[0]) ? used[0] : '';
     rerender(true);
   },
   editCancel() { ui.edit = null; ui.draft = null; ui.armed = null; rerender(true); },
@@ -1497,7 +1540,14 @@ const actions = {
   draftArea(el) { ui.draft.areaId = el.dataset.id; rerender(); },
   draftFreq(el) { ui.draft.freq.type = el.dataset.k; rerender(); },
   draftTimes(el) { ui.draft.freq.times = Math.max(1, Math.min(7, (ui.draft.freq.times || 1) + Number(el.dataset.d))); rerender(); },
-  draftFrom(el) { ui.draft.from = el.dataset.k; rerender(); },
+  draftMonth(el) { const m = ui.draft.months; m[el.dataset.k] = !m[el.dataset.k]; rerender(); },
+  draftGrow(el) {
+    const d = ui.draft;
+    d.grow = el.dataset.g === '1';
+    if (d.grow) for (const [k] of SEASON_MONTHS) { if (d.months[k] && !d.levels[k].trim()) d.levels[k] = d.same; }
+    else if (!d.same.trim()) d.same = SEASON_MONTHS.map(([k]) => d.months[k] && d.levels[k].trim()).find((v) => v && !plainLevel(v)) || '';
+    rerender();
+  },
   draftStart(el) { ui.draft.start = el.dataset.k; rerender(); },
   draftFocus() { ui.draft.focus = !ui.draft.focus; rerender(); },
   draftDay(el) {
@@ -1518,8 +1568,12 @@ const actions = {
   editSave() {
     const d = ui.draft;
     if (d.freq.type === 'days' && !(d.freq.days || []).length) d.freq.type = 'daily';
-    if (!Object.values(d.levels).some((v) => v.trim())) d.levels = { rajab: 'Do it', shaban: 'Do it', ramadan: 'Do it', keep: 'Do it' };
-    startIn(d, d.from || 'rajab');
+    // Months left off rest the habit; at least one month is always on.
+    const months = SEASON_MONTHS.some(([k]) => d.months[k]) ? d.months : Object.fromEntries(SEASON_MONTHS.map(([k]) => [k, true]));
+    const fallback = d.kind === 'drop' ? 'Less than usual' : 'Every day';
+    for (const [k] of SEASON_MONTHS) {
+      d.levels[k] = !months[k] ? '' : (d.grow ? d.levels[k].trim() || d.same.trim() : d.same.trim()) || fallback;
+    }
     const fields = { title: d.title.trim(), kind: d.kind, areaId: d.areaId, freq: d.freq, levels: d.levels, small: d.small, niyyah: d.niyyah };
     let id = ui.edit;
     if (ui.edit === 'new') {
