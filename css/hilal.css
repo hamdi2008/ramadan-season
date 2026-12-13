@@ -377,7 +377,7 @@ textarea.intention-input, .feedback-input { background: var(--field); box-shadow
 .group > .section-head { padding: 0; align-items: center; }
 .group-card { background: var(--card); border-radius: 22px; padding: 4px 18px; box-shadow: var(--shadow-card); display: flex; flex-direction: column; }
 .group-card.pad { padding: 18px; gap: 8px; }
-.group-card > .row:last-child, .group-card > .link-row:last-of-type { border-bottom: 0; }
+.group-card > .row:last-child { border-bottom: 0; }
 .group-card > .label.sub-label { margin-top: 14px; }
 .group-card > .muted.fine:last-child { padding: 10px 0 12px; }
 .group-card .add-line { margin: 8px 0 14px; }
@@ -403,7 +403,7 @@ textarea.intention-input, .feedback-input { background: var(--field); box-shadow
 .group-card .small-label { font-size: 14px; font-weight: 600; color: var(--mute); margin-top: 10px; }
 
 /* My season sub pages: each section is a card, as in the design */
-.screen--season-sub > .section:not(.group) { background: var(--card); border-radius: 22px; padding: 16px 18px 8px; box-shadow: var(--shadow-card); }
+.screen--season-sub > .section:not(.group):not(.fiqh-en):not(.passages):not(:has(.fiqh-topics)) { background: var(--card); border-radius: 22px; padding: 16px 18px 8px; box-shadow: var(--shadow-card); }
 .screen--season-sub > .section:not(.group) > .h2:first-child,
 .screen--season-sub > .section:not(.group) > .section-head:first-child .h2 { font: 600 20px/1.25 var(--font-serif); }
 .screen--season-sub > .section:not(.group) > .row:last-child { border-bottom: 0; }
@@ -414,3 +414,29 @@ textarea.intention-input, .feedback-input { background: var(--field); box-shadow
 .underline-tabs button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(42,34,51,.12); }
 .week .cell[data-state="full"]::after, .week .cell[data-state="small"]::after { content: "✓"; color: var(--on-acc); font-weight: 700; }
 .task.done .task-text { text-decoration: none; color: var(--mute); }
+/* many-option switches fit on a phone: labels may wrap instead of being cut off */
+.underline-tabs button { white-space: normal; line-height: 1.15; padding: 4px 6px; min-width: 0; }
+@media (max-width: 420px) { .underline-tabs button { font-size: 15px; } }
+.screen--season-sub > .section > .month-habit:last-child, .screen--season-sub > .section > .week-habit:last-child, .screen--season-sub > .section > .habit:last-child { border-bottom: 0; }
+/* cards inside a section card sit flat, separated by a hairline */
+.screen--season-sub > .section .card { background: transparent; box-shadow: none; border-radius: 0; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.screen--season-sub > .section .card:last-child { border-bottom: 0; }
+/* recording a number: the value gets a full row, date and button below */
+.record { flex-wrap: wrap; }
+.record .input:first-child { flex: 1 1 100%; }
+.record .input.date { flex: 1 1 140px; font-size: 15px; padding: 0 12px; }
+.record .btn--primary, .record .btn { height: 52px; flex: 0 0 auto; padding: 0 22px; }
+/* Give and Serve: each section is a card, as in the design */
+.screen--give > .section:not(.find):not(.causes):not(:has(> .card)) { background: var(--card); border-radius: 22px; padding: 16px 18px; box-shadow: var(--shadow-card); }
+.screen--give > .section .h2 { font: 600 20px/1.25 var(--font-serif); }
+.screen--give > .section .give-total b { font-size: 44px; }
+.screen--give .serve-item:last-child { border-bottom: 0; }
+.chip[data-action="serveIdea"] { background: var(--olive-tint); color: var(--olive-ink); box-shadow: none; }
+.section > .h2 + .chips, .section > .h2 + .stack { margin-top: 10px; }
+/* habit editor: keep Save clear of the light/night button */
+.tt-phone + .editor-head { padding-right: 56px; }
+.tt-phone + .editor-head > :first-child { padding-right: 0; }
+@media (min-width: 900px) { .tt-phone + .editor-head { padding-right: 0; } }
+.level.gold { box-shadow: inset 0 0 0 1.5px var(--acc); border: 0; }
+.screen--season-sub > .section.fiqh-en > .h2:first-child { font: 600 34px/1.15 var(--font-serif); letter-spacing: -.01em; }
+.screen--season-sub > .section.passages > .h2:first-child { font: 600 26px/1.2 var(--font-serif); }

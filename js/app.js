@@ -1,16 +1,16 @@
-import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612131500';
+import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612131514';
 import {
   STAGES, season, seasonRange, seasonYearOf, monthRange,
   toISO, fromISO, addDays, daysBetween, mondayOf, formatDay, shortDay,
-} from './hijri.js?v=202612131500';
+} from './hijri.js?v=202612131514';
 import {
   freshState, defaultAreas, habitFrom, prepTasksFor, uid, dueOn, levelFor, isDone, markOf, weekCount, freqLabel, autoStart, setStatus, startStage, pauseHabit, migrate, BUILD_STAGES,
   habitStats, periodStats, sortedEntries, measureChange, formatValue,
-} from './model.js?v=202612131500';
-import { buildSample, SAMPLE_DATE } from './sample.js?v=202612131500';
-import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612131500';
-import * as cloud from './cloud.js?v=202612131500';
-import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612131500';
+} from './model.js?v=202612131514';
+import { buildSample, SAMPLE_DATE } from './sample.js?v=202612131514';
+import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612131514';
+import * as cloud from './cloud.js?v=202612131514';
+import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612131514';
 
 export const APP_NAME = 'Hilal Season';
 
