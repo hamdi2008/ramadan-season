@@ -1,11 +1,11 @@
 {
-  "name": "Ramadan Season",
-  "short_name": "Ramadan Season",
+  "name": "Hilal Season",
+  "short_name": "Hilal Season",
   "description": "Prepare for Ramadan, give it your best, and keep what you built.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#F7F1E8",
+  "theme_color": "#F7F1E8",
   "icons": [
     { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

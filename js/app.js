@@ -1,18 +1,18 @@
-import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612121837';
+import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612131500';
 import {
   STAGES, season, seasonRange, seasonYearOf, monthRange,
   toISO, fromISO, addDays, daysBetween, mondayOf, formatDay, shortDay,
-} from './hijri.js?v=202612121837';
+} from './hijri.js?v=202612131500';
 import {
   freshState, defaultAreas, habitFrom, prepTasksFor, uid, dueOn, levelFor, isDone, markOf, weekCount, freqLabel, autoStart, setStatus, startStage, pauseHabit, migrate, BUILD_STAGES,
   habitStats, periodStats, sortedEntries, measureChange, formatValue,
-} from './model.js?v=202612121837';
-import { buildSample, SAMPLE_DATE } from './sample.js?v=202612121837';
-import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612121837';
-import * as cloud from './cloud.js?v=202612121837';
-import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612121837';
+} from './model.js?v=202612131500';
+import { buildSample, SAMPLE_DATE } from './sample.js?v=202612131500';
+import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612131500';
+import * as cloud from './cloud.js?v=202612131500';
+import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612131500';
 
-export const APP_NAME = 'Ramadan Season';
+export const APP_NAME = 'Hilal Season';
 
 // Everything is stored on this device only. Nothing is sent anywhere.
 const KEY = 'ramadan-season:v2';
@@ -188,7 +188,7 @@ function applyTheme() {
   const t = theme();
   const night = t === 'night' || (t === 'auto' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = night ? 'night' : 'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#0a0a0a' : '#ffffff');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#1C1826' : '#F7F1E8');
 }
 
 // ---------- shared pieces ----------
@@ -348,7 +348,7 @@ function viewSetup() {
 function setupWelcome() {
   const now = today();
   return `<main class="welcome">
-    <p class="app-name">${APP_NAME}</p>
+    <p class="app-name"><span class="app-tile">${MARK}</span>${APP_NAME}</p>
     <div class="welcome-body">
       ${ui.notice ? `<p class="welcome-notice">${esc(ui.notice)}</p>` : ''}
       <h1 class="welcome-title">Ramadan shouldn’t end at Eid.</h1>
@@ -551,7 +551,7 @@ function homeCard() {
   }
   else how = '<p>It opens like an app, and your phone keeps your season safe.</p><ol class="jc-list"><li>Open your browser’s menu <span class="muted">(⋮)</span></li><li>Tap <b>Add to Home screen</b> or <b>Install app</b></li></ol>';
   return cardHtml({
-    label: 'Keep it on your phone', title: 'Add Ramadan Season to your home screen', body: how,
+    label: 'Keep it on your phone', title: 'Add Hilal Season to your home screen', body: how,
     buttons: installPrompt
       ? [['Add to home screen', 'install', '', true], ['Later', 'snooze', 'data-key="home" data-days="3"']]
       : [['I’ve done it', 'seen', 'data-key="home"', true], ['Later', 'snooze', 'data-key="home" data-days="3"']],
@@ -654,8 +654,8 @@ function dashDay(journey = '') {
     const m = state.measures.find((x) => x.areaId === a.id && x.status !== 'paused' && x.entries.length);
     if (!habits.length && !m) return '';
     const done = habits.filter((h) => isDone(markOf(state, iso, h.id))).length;
-    return `<section class="section">
-      <div class="section-head"><h2 class="h2">${esc(a.name)}</h2><span class="muted">${habits.length ? `${done} of ${habits.length}` : ''}</span></div>
+    return `<section class="section area-card">
+      <div class="section-head"><span class="area-badge" aria-hidden="true">${esc([...a.name.trim()][0] || '·')}</span><h2 class="h2">${esc(a.name)}</h2>${habits.length ? `<span class="area-count">${done} of ${habits.length}</span>` : ''}</div>
       ${m ? measureRow(m, s.range.rajab, 'since Rajab') : ''}
       ${habits.map((h) => habitBlock(h, day, iso, s.stage)).join('')}
     </section>`;
@@ -668,9 +668,10 @@ function dashDay(journey = '') {
   return `<div class="day-cols"><div class="day-main">${periodSwitch(ui.shift === 0 ? `Today · ${formatDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}` : formatDay(day), ui.shift < 0)}
     ${note && ui.shift === 0 ? `<div><div class="label">From last night</div><p class="quote">“${esc(note)}”</p></div>` : ''}
     ${focus ? `<div class="card card--focus"><div class="label gold"><i class="dot"></i>Today’s focus</div>
+      <button class="focus-tick" data-action="mark" data-id="${focus.id}" data-date="${iso}" data-v="full" ${pressed(isDone(markOf(state, iso, focus.id)))} aria-label="${esc(focus.title)}: ${isDone(markOf(state, iso, focus.id)) ? 'done' : 'not done'}"></button>
       <div class="focus-title">${esc(focus.title)}</div>${plainLevel(levelFor(focus, s.stage)) ? '' : `<div class="focus-level">${esc(levelFor(focus, s.stage))}</div>`}
-      ${focus.small && focus.small !== levelFor(focus, s.stage) ? `<div class="focus-soft">Hard day? ${esc(focus.small)} still counts.</div>` : ''}</div>` : ''}
-    ${due.length ? `<div class="day-progress"><div class="section-head"><span class="label">${ui.shift === 0 ? 'Today' : 'That day'}</span><span class="muted">${score === due.length ? `All ${due.length} done` : `${score} of ${due.length} done`}</span></div>${bar(progress)}</div>` : ''}
+      ${focus.small && focus.small !== levelFor(focus, s.stage) ? `<div class="focus-soft">Hard day: ${esc(focus.small)} still counts.</div>` : ''}</div>` : ''}
+    ${due.length ? `<div class="day-progress"><div class="section-head"><span class="prog-count">${score === due.length ? `All ${due.length} done` : `${score} of ${due.length} done`}</span><span class="prog-line">${score === due.length ? 'All done. Rest well.' : score ? 'Keep going, gently.' : 'A small start is enough.'}</span></div>${bar(progress)}</div>` : ''}
     ${sections || `<p class="muted">${state.habits.some((h) => h.status === 'paused') ? 'Nothing else today. Rest well.' : 'Nothing scheduled for this day. Add habits in Settings.'}</p>`}
     ${ui.shift === 0 ? comingUp(s) : ''}
     ${ui.shift === 0 ? journey : ''}
@@ -1309,13 +1310,21 @@ function viewSettings() {
   const since = (h) => (monthsShort(h) ? ` · ${monthsShort(h)}` : '')
     + (h.status === 'paused' ? (h.resumeOn ? ` · back ${shortDay(fromISO(h.resumeOn))}` : '') : h.periods[0] ? ` · since ${shortDay(fromISO(h.periods[0].from))}` : h.startOn ? ` · starts ${shortDay(fromISO(h.startOn))}` : '');
   const t = theme();
-  return `${pageHead('Settings', 'Everything here stays on this device.')}
-    <section class="section"><h2 class="h2">Intention</h2>
+  const night = document.documentElement.dataset.theme === 'night';
+  return `${pageHead('Settings', 'Your season, display and data. Everything here stays on this device.')}
+    <section class="section group"><h2 class="group-title">Your intention</h2><div class="group-card pad">
       <textarea class="input intention-input" data-bind="intention" rows="3" placeholder="This Ramadan, I want to…" aria-label="My intention">${esc(state.intention)}</textarea>
-      <p class="muted fine">You’ll see it at the top of Today, every day.</p>
-    </section>
+      <p class="muted fine">You’ll see it on Today, every day.</p>
+    </div></section>
 
-    <section class="section"><h2 class="h2">Season</h2>
+    <section class="section group"><h2 class="group-title">Display</h2><div class="group-card">
+      <button class="row switch-row" data-action="setTheme" data-v="${night ? 'light' : 'night'}" role="switch" aria-checked="${night}">
+        <span><b>Night mode</b><br><small class="muted">${t === 'auto' ? 'Following your phone' : night ? 'On' : 'Off'}</small></span><span class="switch" aria-hidden="true"></span></button>
+      <button class="row switch-row" data-action="setTheme" data-v="${t === 'auto' ? (night ? 'night' : 'light') : 'auto'}" role="switch" aria-checked="${t === 'auto'}">
+        <span><b>Match my phone</b><br><small class="muted">Switch to night when your phone does</small></span><span class="switch" aria-hidden="true"></span></button>
+    </div></section>
+
+    <section class="section group"><h2 class="group-title">Your season</h2><div class="group-card pad">
       <label class="small-label">Title<input class="input" data-bind="season.title" value="${esc(state.season.title)}" placeholder="Ramadan ${seasonYearOf(today(), off())}"></label>
       <label class="small-label">A line to remember<input class="input" data-bind="season.note" value="${esc(state.season.note)}" placeholder="Start small, keep what I build."></label>
       <div class="small-label">Moon sighting</div>
@@ -1323,11 +1332,9 @@ function viewSettings() {
       <div class="small-label">Evening reflection</div>
       <div class="seg">${[['ramadan', 'From Ramadan'], ['always', 'Every day']].map(([v, l]) => `<button data-action="setReflect" data-v="${v}" ${pressed((state.settings.reflect || 'ramadan') === v)}>${l}</button>`).join('')}</div>
       <p class="muted fine">Three short questions at the end of Today: what worked, what got in the way, and what to do differently tomorrow.</p>
-      <div class="small-label">Appearance</div>
-      <div class="seg">${[['light', 'Light'], ['night', 'Night'], ['auto', 'Automatic']].map(([v, l]) => `<button data-action="setTheme" data-v="${v}" ${pressed(t === v)}>${l}</button>`).join('')}</div>
-    </section>
+    </div></section>
 
-    <section class="section"><h2 class="h2">Life areas</h2>
+    <section class="section group"><h2 class="group-title">Life areas</h2><div class="group-card">
       ${state.areas.map((a, i) => {
         const used = state.habits.some((h) => h.areaId === a.id) || state.measures.some((m) => m.areaId === a.id) || state.tasks.some((x) => x.areaId === a.id);
         return `<div class="row area-row"><input class="input bare" data-bind="areas.${i}.name" value="${esc(a.name)}" aria-label="Area name">
@@ -1336,9 +1343,9 @@ function viewSettings() {
           <button class="btn--text btn--danger" data-action="areaDelete" data-id="${a.id}" ${used || state.areas.length === 1 ? 'disabled title="Move or delete what’s in it first"' : ''}>${ui.armed === `a${a.id}` ? 'Sure?' : 'Delete'}</button></span></div>`;
       }).join('')}
       <form class="add-line" data-form="area"><input class="input" name="text" placeholder="+ New area, e.g. Character" autocomplete="off"><button class="btn">Add</button></form>
-    </section>
+    </div></section>
 
-    <section class="section"><div class="section-head"><h2 class="h2">Habits</h2><button class="btn" data-action="habitNew">+ Add habit</button></div>
+    <section class="section group"><div class="section-head"><h2 class="group-title">Habits</h2><button class="btn" data-action="habitNew">+ Add habit</button></div><div class="group-card">
       ${groups.map(([k, label]) => {
         const hs = state.habits.filter((h) => (h.status || 'active') === k);
         if (!hs.length) return '';
@@ -1346,9 +1353,9 @@ function viewSettings() {
           <span><b>${esc(h.title)}</b><br><small class="muted">${esc(areaName(h.areaId))} · ${h.kind === 'drop' ? 'Cutting back · ' : ''}${esc(freqLabel(h.freq))}${esc(since(h))}</small></span><span class="muted">›</span></button>`).join('')}`;
       }).join('')}
       <p class="muted fine">Pausing or stopping a habit keeps its history.</p>
-    </section>
+    </div></section>
 
-    <section class="section" id="your-data"><h2 class="h2">Your data</h2>
+    <section class="section group" id="your-data"><h2 class="group-title">Your data</h2><div class="group-card pad">
       ${demo ? '<p class="muted">The sample journey isn’t saved anywhere.</p>' : accountBlock()}
       <p class="fine"><a href="privacy.html" class="muted">How your data is handled</a></p>
       <div class="small-label">Backup file</div>
@@ -1361,7 +1368,7 @@ function viewSettings() {
         ? `<div class="erase-confirm"><b>Erase everything?</b><p>This deletes all your data on this device and starts setup again. It can’t be undone, so back up first if you want to keep it.</p>
           <div class="row-actions"><button class="btn btn--danger-fill" data-action="erase">Yes, erase everything</button><button class="btn" data-action="eraseCancel">Cancel</button></div></div>`
         : '<button class="btn btn--danger-line erase" data-action="erase">Erase everything and start again</button>'}
-    </section>`;
+    </div></section>`;
 }
 
 function habitEditor() {
@@ -1670,9 +1677,26 @@ function useLocation() {
 
 const root = document.getElementById('app');
 
+// The four-seed mark (plant, grow, give, keep) and the tab icons.
+const SEEDS = (big = 'seed-big', small = 'seed') => `<circle class="${small}" cx="30" cy="84" r="6"/><circle class="${small}" cx="50" cy="76" r="9"/><circle class="${big}" cx="76" cy="62" r="14"/><circle class="${small}" cx="104" cy="62" r="11"/>`;
+const MARK = `<svg viewBox="20 44 98 50" aria-hidden="true">${SEEDS()}</svg>`;
+const ICONS = {
+  today: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="tab-dot" cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+  season: `<svg viewBox="20 44 98 50" aria-hidden="true" fill="currentColor">${SEEDS('', '')}</svg>`,
+  give: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+};
+
+// Light/night switch: at the top of every page on a phone, at the right of the top bar on a laptop.
+const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+function themeToggle(where) {
+  const night = document.documentElement.dataset.theme === 'night';
+  return `<button class="theme-toggle ${where}" data-action="setTheme" data-v="${night ? 'light' : 'night'}" aria-label="${night ? 'Switch to light mode' : 'Switch to night mode'}" title="${night ? 'Light mode' : 'Night mode'}">${night ? SUN : MOON}</button>`;
+}
+
 function nav() {
-  const tabs = [['today', 'Today'], ['season', 'My season'], ['give', 'Give']];
-  return `<nav class="tabs"><div class="brand">${APP_NAME}</div>${tabs.map(([k, label]) => `<button data-action="tab" data-tab="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav>`;
+  const tabs = [['today', 'Today', ICONS.today], ['season', 'My season', ICONS.season], ['give', 'Give', ICONS.give]];
+  return `<nav class="tabs"><div class="brand">${MARK}${APP_NAME}</div>${tabs.map(([k, label, icon]) => `<button class="tab-${k}" data-action="tab" data-tab="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${icon}<span>${label}</span></button>`).join('')}${themeToggle('tt-top')}</nav>`;
 }
 
 // ---------- my season ----------
@@ -1712,20 +1736,24 @@ function viewSeason() {
     left ? `${plural(left, 'fast')} to make up` : ''].filter(Boolean).join(' · ');
   return `${pageHead('My season', state.season.title || `Ramadan ${sy}`)}
     ${seasonBar(now)}
-    <section class="section hub">
+    <div class="hub-groups"><section class="section group"><h2 class="group-title">Looking back</h2><div class="group-card">
       ${hubRow('week', 'This week', wk.due ? `${wk.done} of ${wk.due} done so far` : 'Your habits, day by day')}
       ${hubRow('month', 'This month', mst.done ? `${keptLabel(mst, isEarly(mo.start, mo.end))} ${isEarly(mo.start, mo.end) ? 'done' : 'kept'} in ${esc(mo.label.split(' ')[0])}` : esc(mo.label))}
       ${hubRow('grow', 'How it’s growing', 'Each habit through Rajab, Shaʿban, Ramadan and Shawwal')}
       ${firstRecap ? hubRow('recaps', 'Recaps', 'Your weeks, months and seasons, looked back on')
         : `<div class="row link-row off"><span><b>Recaps</b><br><small class="muted">Your first recap comes after your first week</small></span></div>`}
-    </section>
-    <section class="section hub">
+    </div></section>
+    <section class="section group"><h2 class="group-title">Preparing</h2><div class="group-card">
       ${s.phase === 'ramadan' || s.phase === 'shawwal' ? hubRow('prepare', 'Ramadan plans', 'Intention, duas, your Ramadan day') : hubRow('prepare', 'Getting ready', readyNote)}
       ${hubRow('fiqh', 'Fiqh of Ramadan', 'Verses, hadith and the classical books on fasting')}
+    </div></section>
+    <section class="section group"><h2 class="group-title">Tracking</h2><div class="group-card">
       ${hubRow('measure', 'Measurements', state.measures.length ? `${plural(state.measures.length, 'number')} you’re tracking` : 'Track a number, like pages memorized')}
-      ${hubRow('settings', 'Settings', 'Habits, life areas, your data')}
+    </div></section>
+    <section class="section group"><h2 class="group-title">You</h2><div class="group-card">
+      ${hubRow('settings', 'Settings', 'Habits, life areas, night mode, your data')}
       ${hubRow('feedback', 'Send feedback', 'An idea, a problem, or something you like')}
-    </section>`;
+    </div></section></div>`;
 }
 
 function render() {
@@ -1735,7 +1763,7 @@ function render() {
     return;
   }
   const views = { today: viewToday, season: viewSeason, give: viewGive };
-  root.innerHTML = `${sampleBanner()}<main class="screen screen--${ui.tab}${ui.sub ? '-sub' : ''}">${(views[ui.tab] || viewToday)()}</main>${nav()}`;
+  root.innerHTML = `${sampleBanner()}<main class="screen screen--${ui.tab}${ui.sub ? '-sub' : ''}">${themeToggle('tt-phone')}${(views[ui.tab] || viewToday)()}</main>${nav()}`;
   root.querySelectorAll('textarea.reflect').forEach(autoGrow);
 }
 
@@ -2134,7 +2162,7 @@ const FEEDBACK_KINDS = [['love', 'Something I like'], ['idea', 'An idea'], ['pro
 function viewFeedback() {
   const f = ui.feedback || (ui.feedback = { kind: 'idea', message: '', contact: account?.email || '' });
   if (f.sent) {
-    return `${pageHead('Thank you', 'JazakAllahu khayran. Every message is read, and it helps make Ramadan Season better.')}
+    return `${pageHead('Thank you', 'JazakAllahu khayran. Every message is read, and it helps make Hilal Season better.')}
       <div class="row-actions"><button class="btn btn--primary" data-action="feedbackAgain">Send another</button>
       <button class="btn" data-action="tab" data-tab="today">Back to Today</button></div>`;
   }
@@ -2152,7 +2180,7 @@ function viewFeedback() {
 function feedbackCard() {
   if (demo || hidden('feedback') || daysUsed() < 3) return '';
   return cardHtml({
-    label: 'Help shape it', title: 'How is Ramadan Season working for you?',
+    label: 'Help shape it', title: 'How is Hilal Season working for you?',
     body: '<p>It’s new, and your feedback decides what changes next. A sentence is enough.</p>',
     buttons: [['Send feedback', 'go', 'data-sub="feedback" data-key="feedback"', true], ['Not now', 'snooze', 'data-key="feedback" data-days="7"']],
   });

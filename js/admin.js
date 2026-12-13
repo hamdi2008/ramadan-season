@@ -1,7 +1,7 @@
 // The owner's admin page: anonymous counts and feedback. The database only gives this
 // data to accounts listed as admins, so the page itself can be public.
-import * as cloud from './cloud.js?v=202612121837';
-import { NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612121837';
+import * as cloud from './cloud.js?v=202612131500';
+import { NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612131500';
 
 const el = document.getElementById('admin');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,7 +27,7 @@ async function start() {
     const email = await cloud.sessionEmail();
     if (!email) return showSignIn();
     if (!(await cloud.isAdmin())) {
-      el.innerHTML = `<h1>Admin</h1><p class="muted">This page is only for the app’s owner. You’re signed in as ${esc(email)}.</p><p><a href="./">Back to Ramadan Season</a></p>`;
+      el.innerHTML = `<h1>Admin</h1><p class="muted">This page is only for the app’s owner. You’re signed in as ${esc(email)}.</p><p><a href="./">Back to Hilal Season</a></p>`;
       return;
     }
     // The owner's devices aren't counted (the switch at the bottom can undo this).
@@ -137,7 +137,7 @@ function show() {
   const noCount = localStorage.getItem(NO_COUNT_KEY) === '1';
 
   el.innerHTML = `
-    <div class="top"><div><h1>Ramadan Season</h1><span class="muted fine">Anonymous counts · updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>
+    <div class="top"><div><h1>Hilal Season</h1><span class="muted fine">Anonymous counts · updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>
       <div class="seg">${RANGES.map(([k, l]) => `<button data-range="${k}" aria-pressed="${k === range}">${l}</button>`).join('')}</div></div>
 
     <div class="grid">

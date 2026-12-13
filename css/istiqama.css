@@ -1,6 +1,5 @@
 /* Design tokens + core components. Plain CSS, no build step.
    Style: minimal, black and white, with one solid accent colour (--accent). */
-@import url("https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap");
 
 :root {
   --accent: #6b7a1e;       /* the one colour, classic olive: "now", today, focus, progress */
