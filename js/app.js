@@ -1,16 +1,16 @@
-import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612131514';
+import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612131529';
 import {
   STAGES, season, seasonRange, seasonYearOf, monthRange,
   toISO, fromISO, addDays, daysBetween, mondayOf, formatDay, shortDay,
-} from './hijri.js?v=202612131514';
+} from './hijri.js?v=202612131529';
 import {
   freshState, defaultAreas, habitFrom, prepTasksFor, uid, dueOn, levelFor, isDone, markOf, weekCount, freqLabel, autoStart, setStatus, startStage, pauseHabit, migrate, BUILD_STAGES,
   habitStats, periodStats, sortedEntries, measureChange, formatValue,
-} from './model.js?v=202612131514';
-import { buildSample, SAMPLE_DATE } from './sample.js?v=202612131514';
-import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612131514';
-import * as cloud from './cloud.js?v=202612131514';
-import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612131514';
+} from './model.js?v=202612131529';
+import { buildSample, SAMPLE_DATE } from './sample.js?v=202612131529';
+import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612131529';
+import * as cloud from './cloud.js?v=202612131529';
+import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612131529';
 
 export const APP_NAME = 'Hilal Season';
 
@@ -744,12 +744,12 @@ function viewFiqh() {
   if (items === undefined) fetchFiqh(f.topic, f.from);
   const label = FIQH_TOPICS.find(([k]) => k === f.topic)?.[1] || '';
   return `${pageHead('Fiqh of Ramadan', 'What the classical books say about fasting and Ramadan.')}
+    <div class="fiqh-layout"><nav class="fiqh-side" aria-label="Topics">
+      <div class="chips fiqh-topics">${FIQH_TOPICS.map(([k, l], i) => `<button class="chip" data-action="fiqhTopic" data-k="${k}" ${pressed(f.topic === k)}><span class="fiqh-num">${i + 1}</span>${l}</button>`).join('')}</div>
+    </nav><div class="fiqh-main">
     <div class="card fiqh-note"><p>For each topic: the verses and hadith in English, then what the classical scholars wrote, in Arabic as printed.
       A passage can be one scholar’s view among several. For your own situation, ask a scholar you trust.</p></div>
-    <section class="section">
-      <div class="chips fiqh-topics">${FIQH_TOPICS.map(([k, l]) => `<button class="chip" data-action="fiqhTopic" data-k="${k}" ${pressed(f.topic === k)}>${l}</button>`).join('')}</div>
-    </section>
-    <section class="section fiqh-en"><h2 class="h2">${esc(label)}</h2>
+    <section class="section fiqh-en"><div class="label fiqh-count">Topic ${FIQH_TOPICS.findIndex(([k]) => k === f.topic) + 1} of ${FIQH_TOPICS.length}</div><h2 class="h2">${esc(label)}</h2>
       <div class="label">In the Quran and Sunnah</div>
       ${fiqhEnBlock(f.topic)}
     </section>
@@ -766,7 +766,15 @@ function viewFiqh() {
           ${x.cut ? `<small class="muted">Shortened here. Tap the source to read it all.</small>` : ''}
         </article>`).join('')}
       <p class="muted small credit">From the Qaf library of classical Islamic books (qaf.ai). Quran verses and hadith inside passages are quoted as the book quotes them.</p>
-    </section>`;
+    </section>
+    ${(() => {
+      const i = FIQH_TOPICS.findIndex(([k]) => k === f.topic);
+      const prev = FIQH_TOPICS[i - 1];
+      const next = FIQH_TOPICS[i + 1];
+      return `<div class="fiqh-pager">${prev ? `<button class="btn" data-action="fiqhTopic" data-k="${prev[0]}" data-top="1"><small>Previous</small>${esc(prev[1])}</button>` : '<span></span>'}
+        ${next ? `<button class="btn next" data-action="fiqhTopic" data-k="${next[0]}" data-top="1"><small>Next</small>${esc(next[1])}</button>` : '<span></span>'}</div>`;
+    })()}
+    </div></div>`;
 }
 
 // ---------- looking ahead ----------
@@ -1312,7 +1320,7 @@ function viewSettings() {
   const t = theme();
   const night = document.documentElement.dataset.theme === 'night';
   return `${pageHead('Settings', 'Your season, display and data. Everything here stays on this device.')}
-    <section class="section group"><h2 class="group-title">Your intention</h2><div class="group-card pad">
+    <div class="settings-groups"><section class="section group"><h2 class="group-title">Your intention</h2><div class="group-card pad">
       <textarea class="input intention-input" data-bind="intention" rows="3" placeholder="This Ramadan, I want to…" aria-label="My intention">${esc(state.intention)}</textarea>
       <p class="muted fine">You’ll see it on Today, every day.</p>
     </div></section>
@@ -1368,7 +1376,7 @@ function viewSettings() {
         ? `<div class="erase-confirm"><b>Erase everything?</b><p>This deletes all your data on this device and starts setup again. It can’t be undone, so back up first if you want to keep it.</p>
           <div class="row-actions"><button class="btn btn--danger-fill" data-action="erase">Yes, erase everything</button><button class="btn" data-action="eraseCancel">Cancel</button></div></div>`
         : '<button class="btn btn--danger-line erase" data-action="erase">Erase everything and start again</button>'}
-    </div></section>`;
+    </div></section></div>`;
 }
 
 function habitEditor() {
@@ -1736,24 +1744,24 @@ function viewSeason() {
     left ? `${plural(left, 'fast')} to make up` : ''].filter(Boolean).join(' · ');
   return `${pageHead('My season', state.season.title || `Ramadan ${sy}`)}
     ${seasonBar(now)}
-    <div class="hub-groups"><section class="section group"><h2 class="group-title">Looking back</h2><div class="group-card">
+    <div class="hub-groups"><div class="hub-col"><section class="section group g-back"><h2 class="group-title">Looking back</h2><div class="group-card">
       ${hubRow('week', 'This week', wk.due ? `${wk.done} of ${wk.due} done so far` : 'Your habits, day by day')}
       ${hubRow('month', 'This month', mst.done ? `${keptLabel(mst, isEarly(mo.start, mo.end))} ${isEarly(mo.start, mo.end) ? 'done' : 'kept'} in ${esc(mo.label.split(' ')[0])}` : esc(mo.label))}
       ${hubRow('grow', 'How it’s growing', 'Each habit through Rajab, Shaʿban, Ramadan and Shawwal')}
       ${firstRecap ? hubRow('recaps', 'Recaps', 'Your weeks, months and seasons, looked back on')
         : `<div class="row link-row off"><span><b>Recaps</b><br><small class="muted">Your first recap comes after your first week</small></span></div>`}
     </div></section>
-    <section class="section group"><h2 class="group-title">Preparing</h2><div class="group-card">
+    <section class="section group g-track"><h2 class="group-title">Tracking</h2><div class="group-card">
+      ${hubRow('measure', 'Measurements', state.measures.length ? `${plural(state.measures.length, 'number')} you’re tracking` : 'Track a number, like pages memorized')}
+    </div></section></div>
+    <div class="hub-col"><section class="section group g-prep"><h2 class="group-title">Preparing</h2><div class="group-card">
       ${s.phase === 'ramadan' || s.phase === 'shawwal' ? hubRow('prepare', 'Ramadan plans', 'Intention, duas, your Ramadan day') : hubRow('prepare', 'Getting ready', readyNote)}
       ${hubRow('fiqh', 'Fiqh of Ramadan', 'Verses, hadith and the classical books on fasting')}
     </div></section>
-    <section class="section group"><h2 class="group-title">Tracking</h2><div class="group-card">
-      ${hubRow('measure', 'Measurements', state.measures.length ? `${plural(state.measures.length, 'number')} you’re tracking` : 'Track a number, like pages memorized')}
-    </div></section>
-    <section class="section group"><h2 class="group-title">You</h2><div class="group-card">
+    <section class="section group g-you"><h2 class="group-title">You</h2><div class="group-card">
       ${hubRow('settings', 'Settings', 'Habits, life areas, night mode, your data')}
       ${hubRow('feedback', 'Send feedback', 'An idea, a problem, or something you like')}
-    </div></section></div>`;
+    </div></section></div></div>`;
 }
 
 function render() {
@@ -1823,7 +1831,7 @@ const actions = {
   recap(el) { ui.recap = el.dataset.k; ui.rshift = 0; rerender(); },
   rshift(el) { ui.rshift += Number(el.dataset.d); rerender(); },
 
-  fiqhTopic(el) { ui.fiqh.topic = el.dataset.k; rerender(); },
+  fiqhTopic(el) { ui.fiqh.topic = el.dataset.k; rerender(!!el.dataset.top); },
   fiqhFrom(el) { ui.fiqh.from = el.dataset.k; rerender(); },
   fiqhRetry() { delete fiqhFound[`${ui.fiqh.topic}:${ui.fiqh.from}`]; rerender(); },
   fiqhOpen(el) { ui.fiqh = { topic: el.dataset.k, from: 'fiqh' }; ui.pause = null; Object.assign(ui, { tab: 'season', sub: 'fiqh', peek: null }); rerender(true); },

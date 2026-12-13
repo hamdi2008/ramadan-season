@@ -440,3 +440,50 @@ textarea.intention-input, .feedback-input { background: var(--field); box-shadow
 .level.gold { box-shadow: inset 0 0 0 1.5px var(--acc); border: 0; }
 .screen--season-sub > .section.fiqh-en > .h2:first-child { font: 600 34px/1.15 var(--font-serif); letter-spacing: -.01em; }
 .screen--season-sub > .section.passages > .h2:first-child { font: 600 26px/1.2 var(--font-serif); }
+
+/* ---------- Fiqh: topic list beside the reading column on a laptop ---------- */
+.fiqh-layout, .fiqh-main { display: flex; flex-direction: column; gap: var(--s5); }
+.fiqh-num { display: none; }
+.screen--season-sub .fiqh-main > .section { background: transparent; box-shadow: none; padding: 0; }
+
+/* ---------- laptop: My season pages use the same width as the hub ---------- */
+@media (min-width: 900px) {
+  .screen--season-sub { max-width: 1040px; }
+  .settings-groups { columns: 2; column-gap: 24px; }
+  .settings-groups > .group { break-inside: avoid; margin-bottom: 26px; display: flex; }
+  .fiqh-layout { display: grid; grid-template-columns: 260px minmax(0, 680px); gap: 56px; align-items: start; }
+  .fiqh-side { position: sticky; top: 100px; }
+  .fiqh-side .fiqh-topics { flex-direction: column; flex-wrap: nowrap; overflow: visible; gap: 2px; margin: 0; }
+  .fiqh-side .chip { height: auto; min-height: 44px; padding: 10px 14px; border-radius: 12px; background: transparent; box-shadow: none; color: var(--soft);
+    text-align: left; white-space: normal; line-height: 1.3; display: flex; gap: 10px; align-items: baseline; }
+  .fiqh-side .chip:hover { background: var(--card); }
+  .fiqh-side .chip[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: inset 0 0 0 1px var(--line); }
+  .fiqh-num { display: inline; color: var(--mute); font-size: 14px; min-width: 18px; font-variant-numeric: tabular-nums; }
+  .fiqh-en > .h2:first-child { font-size: 44px !important; }
+}
+/* week dots stay dot-sized on wide screens; header and rows share the same width so they line up */
+.screen--season-sub .week { max-width: 400px; }
+.fiqh-main > .section.fiqh-en > .h2:first-child { font: 600 34px/1.15 var(--font-serif); letter-spacing: -.01em; }
+@media (min-width: 900px) { .fiqh-main > .section.fiqh-en > .h2:first-child { font-size: 48px; } }
+
+/* My season hub: two independent columns on a laptop, the usual order on a phone */
+.hub-col { display: contents; }
+.g-back { order: 1; } .g-prep { order: 2; } .g-track { order: 3; } .g-you { order: 4; }
+@media (min-width: 900px) {
+  .hub-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+  .hub-col { display: flex; flex-direction: column; gap: 26px; }
+}
+
+/* Fiqh on a phone: every topic visible, wrapping onto lines instead of running off the edge */
+@media (max-width: 899px) {
+  .fiqh-side .fiqh-topics { flex-wrap: wrap; overflow: visible; gap: 8px; }
+  .fiqh-side .chip { height: 40px; padding: 0 14px; font-size: 15px; white-space: nowrap; }
+}
+.fiqh-main > .section.fiqh-en > .fiqh-count { margin-bottom: -6px; color: var(--acc); }
+.fiqh-main > .section.fiqh-en > .h2 { font: 600 34px/1.15 var(--font-serif); letter-spacing: -.01em; }
+@media (min-width: 900px) { .fiqh-main > .section.fiqh-en > .h2 { font-size: 48px; } }
+.fiqh-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fiqh-pager .btn { height: auto; min-height: 64px; border-radius: 18px; padding: 10px 16px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+  text-align: left; line-height: 1.25; font-size: 16px; }
+.fiqh-pager .btn.next { align-items: flex-end; text-align: right; }
+.fiqh-pager small { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--mute); margin-bottom: 2px; }
