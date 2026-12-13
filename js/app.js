@@ -1,16 +1,16 @@
-import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612121748';
+import { TEMPLATES, CUTBACKS, PREP_TASKS, MEASURE_SUGGESTIONS, WEEKDAYS } from './data.js?v=202612121837';
 import {
   STAGES, season, seasonRange, seasonYearOf, monthRange,
   toISO, fromISO, addDays, daysBetween, mondayOf, formatDay, shortDay,
-} from './hijri.js?v=202612121748';
+} from './hijri.js?v=202612121837';
 import {
   freshState, defaultAreas, habitFrom, prepTasksFor, uid, dueOn, levelFor, isDone, markOf, weekCount, freqLabel, autoStart, setStatus, startStage, pauseHabit, migrate, BUILD_STAGES,
   habitStats, periodStats, sortedEntries, measureChange, formatValue,
-} from './model.js?v=202612121748';
-import { buildSample, SAMPLE_DATE } from './sample.js?v=202612121748';
-import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612121748';
-import * as cloud from './cloud.js?v=202612121748';
-import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612121748';
+} from './model.js?v=202612121837';
+import { buildSample, SAMPLE_DATE } from './sample.js?v=202612121837';
+import { buildMonthSample, MONTH_DATE } from './sample-month.js?v=202612121837';
+import * as cloud from './cloud.js?v=202612121837';
+import { track, trackOnce, isNew, NO_COUNT_KEY, OWNER_KEY } from './track.js?v=202612121837';
 
 export const APP_NAME = 'Ramadan Season';
 
@@ -193,7 +193,9 @@ function applyTheme() {
 
 // ---------- shared pieces ----------
 
-function seasonBar(date, dark = false) {
+// On Today, each month can be tapped to see what's planned for it.
+const STAGE_OF_SEG = { rajab: 'rajab', shaban: 'shaban', ramadan: 'ramadan', shawwal: 'keep' };
+function seasonBar(date, dark = false, tap = false) {
   const r = season(date, off()).range;
   const segs = [['rajab', 'Rajab', r.rajab, r.shaban], ['shaban', 'Shaʿban', r.shaban, r.ramadan],
     ['ramadan', 'Ramadan', r.ramadan, r.shawwal], ['shawwal', 'Shawwal', r.shawwal, addDays(r.end, 1)]];
@@ -206,7 +208,10 @@ function seasonBar(date, dark = false) {
       style = ` style="--fill:${(((daysBetween(a, date) + 1) / daysBetween(a, b)) * 100).toFixed(1)}%"`;
     }
     const md = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    return `<div class="${k} ${cls}"${style}><div class="track"></div>${l}<span class="season-date">${md(a)} – ${md(addDays(b, -1))}</span></div>`;
+    const inner = `<div class="track"></div>${l}<span class="season-date">${md(a)} – ${md(addDays(b, -1))}</span>`;
+    if (!tap) return `<div class="${k} ${cls}"${style}>${inner}</div>`;
+    const st = STAGE_OF_SEG[k];
+    return `<button class="${k} ${cls} ${ui.peek === st ? 'peeked' : ''}"${style} data-action="peek" data-k="${st}" ${pressed(ui.peek === st)} aria-label="See what’s planned for ${l}">${inner}</button>`;
   }).join('')}</div>`;
 }
 
@@ -464,11 +469,10 @@ function viewToday() {
       <div class="meta"><span>${esc(s.hijriText)}</span><span>${esc(seasonDayText(now))}</span></div>
       <h1 class="display">${esc(title)}</h1>
       <p class="muted sub">${esc(sub)}</p>
-      ${seasonBar(now)}
+      ${seasonBar(now, false, true)}
+      ${ui.peek ? '' : '<p class="muted fine bar-hint">Tap a month to see what you’ve planned for it.</p>'}
     </header>
-    ${ui.shift === 0 ? intentionBlock() : ''}
-    ${ui.shift === 0 ? journeyCard(s) : ''}
-    ${dashDay()}`;
+    ${ui.peek ? peekView(ui.peek) : dashDay(journeyCard(s))}`;
 }
 
 // ---------- journey cards ----------
@@ -630,7 +634,7 @@ function measureRow(m, from, label) {
     <span><b>${esc(formatValue(last.value, m.unit))}</b>${ch && ch.diff ? ` <small class="${goodChange(m, ch.diff) ? '' : 'muted'}">${ch.diff > 0 ? '↑' : '↓'} ${esc(formatValue(Math.abs(round2(ch.diff)), m.unit === '$' ? '$' : ''))} ${label}</small>` : ''}</span></div>`;
 }
 
-function dashDay() {
+function dashDay(journey = '') {
   const day = addDays(today(), ui.shift);
   const iso = toISO(day);
   const s = season(day, off());
@@ -659,7 +663,6 @@ function dashDay() {
 
   const r = state.log[iso]?.reflection || {};
   const ramadanish = s.phase === 'ramadan' || s.phase === 'shawwal';
-  const showProgress = due.length && ramadanish;
   // The evening questions are for Ramadan unless the person wants them every day.
   const showReflect = ramadanish || state.settings.reflect === 'always';
   return `<div class="day-cols"><div class="day-main">${periodSwitch(ui.shift === 0 ? `Today · ${formatDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}` : formatDay(day), ui.shift < 0)}
@@ -667,10 +670,14 @@ function dashDay() {
     ${focus ? `<div class="card card--focus"><div class="label gold"><i class="dot"></i>Today’s focus</div>
       <div class="focus-title">${esc(focus.title)}</div>${plainLevel(levelFor(focus, s.stage)) ? '' : `<div class="focus-level">${esc(levelFor(focus, s.stage))}</div>`}
       ${focus.small && focus.small !== levelFor(focus, s.stage) ? `<div class="focus-soft">Hard day? ${esc(focus.small)} still counts.</div>` : ''}</div>` : ''}
+    ${due.length ? `<div class="day-progress"><div class="section-head"><span class="label">${ui.shift === 0 ? 'Today' : 'That day'}</span><span class="muted">${score === due.length ? `All ${due.length} done` : `${score} of ${due.length} done`}</span></div>${bar(progress)}</div>` : ''}
     ${sections || `<p class="muted">${state.habits.some((h) => h.status === 'paused') ? 'Nothing else today. Rest well.' : 'Nothing scheduled for this day. Add habits in Settings.'}</p>`}
+    ${ui.shift === 0 ? comingUp(s) : ''}
+    ${ui.shift === 0 ? journey : ''}
     ${ui.shift === 0 ? pausePanel() : ''}
     </div><aside class="day-side">
-    ${showProgress ? `<div><div class="section-head"><span class="label">${ui.shift === 0 ? 'Today’s progress' : 'Progress'}</span><span class="pct">${progress}%</span></div>${bar(progress)}</div>` : ''}
+    ${ui.shift === 0 ? intentionBlock() : ''}
+    ${ui.shift === 0 ? `<div class="verse-day"><div class="label">Verse of the day</div>${verseCard(TODAY_VERSES, false)}</div>` : ''}
     ${fastsCard(s, iso)}
     ${s.phase === 'ramadan' ? ramadanDayBlock() : ''}
     ${readyBlock(s, iso)}
@@ -681,6 +688,147 @@ function dashDay() {
       <label>What got in the way?<textarea class="reflect" data-bind="log.${iso}.reflection.blocked" rows="1" placeholder="No judgement">${esc(r.blocked)}</textarea></label>
       <label>One thing to do differently tomorrow<textarea class="reflect" data-bind="log.${iso}.reflection.tomorrow" rows="1" placeholder="You’ll see this tomorrow morning">${esc(r.tomorrow)}</textarea></label>
     </section>` : ''}</aside></div>`;
+}
+
+// ---------- fiqh of Ramadan ----------
+// What the classical books say, through Qaf. Passages are Arabic, quoted exactly as printed,
+// with the book, author and page, and a link to read them in full. Only set topics are asked.
+
+const FIQH_TOPICS = [['intention', 'Intention for the fast'], ['suhoor', 'Suhoor'], ['iftar', 'Breaking the fast'], ['breaks', 'What breaks the fast'],
+  ['forgot', 'Eating by mistake'], ['travel', 'Travelling'], ['ill', 'Illness and old age'], ['period', 'Periods and after childbirth'],
+  ['makeup', 'Making up missed fasts'], ['taraweeh', 'Taraweeh'], ['itikaf', 'Iʿtikaf'], ['qadr', 'Laylat al-Qadr'], ['fitr', 'Zakat al-Fitr']];
+const PAUSE_FIQH = { period: 'period', unwell: 'ill', travel: 'travel' };
+const fiqhFound = {};
+const fiqhEnglish = {};
+
+function fetchFiqhEn(topic) {
+  if (remote.pending.has(`fiqhEn:${topic}`)) return;
+  remote.pending.add(`fiqhEn:${topic}`);
+  cloud.seasonApi({ kind: 'fiqhEn', topic })
+    .then((j) => { fiqhEnglish[topic] = j; })
+    .catch(() => { fiqhEnglish[topic] = 'error'; remote.pending.delete(`fiqhEn:${topic}`); })
+    .finally(() => { if (ui.sub === 'fiqh') rerender(); });
+}
+
+// The verses and hadith on a topic, in published English, with the Arabic of each verse.
+function fiqhEnBlock(topic) {
+  const en = fiqhEnglish[topic];
+  if (en === undefined) { fetchFiqhEn(topic); return '<p class="muted">Loading…</p>'; }
+  if (en === 'error') return '<p class="muted">The English can’t load right now.</p>';
+  const verses = en.verses.map((v) => `<figure class="verse">
+      <p class="verse-ar" lang="ar" dir="rtl">${esc(v.arabic)}</p>
+      <blockquote class="verse-en">${esc(v.english)}</blockquote>
+      <figcaption>${esc(SURAHS[v.key.split(':')[0]] || 'Surah')} ${esc(v.key)} · ${esc(v.translation)} · <a href="${esc(v.link)}" target="_blank" rel="noopener">Quran.com ↗</a></figcaption>
+    </figure>`).join('');
+  const hadith = en.hadith.map((h) => `<div class="hadith fiqh-hadith"><p>${esc(h.text)}</p>
+      <small class="muted">${esc(h.source)}${h.grade ? ` · ${esc(h.grade)}` : ''} · <a href="${esc(/^https:\/\/sunnah\.com\//.test(h.link) ? h.link : 'https://sunnah.com')}" target="_blank" rel="noopener">Sunnah.com ↗</a></small></div>`).join('');
+  return `${verses}${hadith ? `<div class="hadith-list">${hadith}</div>` : ''}
+    <p class="muted small credit">Quran translation and hadith from Quran Foundation (Saheeh International, Sunnah.com English).</p>`;
+}
+
+function fetchFiqh(topic, from) {
+  const id = `${topic}:${from}`;
+  if (remote.pending.has(`fiqh:${id}`)) return;
+  remote.pending.add(`fiqh:${id}`);
+  cloud.seasonApi({ kind: 'fiqh', topic, from })
+    .then((j) => { fiqhFound[id] = j.items || []; })
+    .catch(() => { fiqhFound[id] = 'error'; remote.pending.delete(`fiqh:${id}`); })
+    .finally(() => { if (ui.sub === 'fiqh') rerender(); });
+}
+
+function viewFiqh() {
+  const f = ui.fiqh || (ui.fiqh = { topic: 'breaks', from: 'fiqh' });
+  const id = `${f.topic}:${f.from}`;
+  const items = fiqhFound[id];
+  if (items === undefined) fetchFiqh(f.topic, f.from);
+  const label = FIQH_TOPICS.find(([k]) => k === f.topic)?.[1] || '';
+  return `${pageHead('Fiqh of Ramadan', 'What the classical books say about fasting and Ramadan.')}
+    <div class="card fiqh-note"><p>For each topic: the verses and hadith in English, then what the classical scholars wrote, in Arabic as printed.
+      A passage can be one scholar’s view among several. For your own situation, ask a scholar you trust.</p></div>
+    <section class="section">
+      <div class="chips fiqh-topics">${FIQH_TOPICS.map(([k, l]) => `<button class="chip" data-action="fiqhTopic" data-k="${k}" ${pressed(f.topic === k)}>${l}</button>`).join('')}</div>
+    </section>
+    <section class="section fiqh-en"><h2 class="h2">${esc(label)}</h2>
+      <div class="label">In the Quran and Sunnah</div>
+      ${fiqhEnBlock(f.topic)}
+    </section>
+    <section class="section passages">
+      <div class="label">What the scholars wrote <span class="muted">· Arabic</span></div>
+      <p class="muted small">The classical books explain the rulings in detail. These are in Arabic as printed; each links to the full page.</p>
+      <div class="seg fiqh-from">${[['fiqh', 'Books of fiqh'], ['hadith', 'Hadith books']].map(([k, l]) => `<button data-action="fiqhFrom" data-k="${k}" ${pressed(f.from === k)}>${l}</button>`).join('')}</div>
+      ${items === undefined ? '<p class="muted">Searching the books…</p>'
+        : items === 'error' ? '<p class="overdue">These can’t load right now. Check your connection and try again.</p><button class="btn" data-action="fiqhRetry">Try again</button>'
+        : !items.length ? '<p class="muted">Nothing found for this one.</p>'
+        : items.map((x) => `<article class="passage">
+          <p class="passage-ar" lang="ar" dir="rtl">${esc(x.text)}</p>
+          <a class="passage-cite" href="${esc(/^https:\/\//.test(x.url) ? x.url : 'https://qaf.ai')}" target="_blank" rel="noopener">${esc(x.title)} ↗</a>
+          ${x.cut ? `<small class="muted">Shortened here. Tap the source to read it all.</small>` : ''}
+        </article>`).join('')}
+      <p class="muted small credit">From the Qaf library of classical Islamic books (qaf.ai). Quran verses and hadith inside passages are quoted as the book quotes them.</p>
+    </section>`;
+}
+
+// ---------- looking ahead ----------
+// Tapping a month on the season bar shows what's planned for it, without changing anything.
+
+const STAGE_ORDER = ['rajab', 'shaban', 'ramadan', 'keep'];
+const STAGE_NAME = { rajab: 'Rajab', shaban: 'Shaʿban', ramadan: 'Ramadan', keep: 'Shawwal' };
+const planned = () => state.habits.filter((h) => h.status !== 'stopped');
+
+// Habits not on today's list because they rest this month or start later, by the month they start.
+function comingUp(s) {
+  const later = STAGE_ORDER.slice(STAGE_ORDER.indexOf(s.stage) + 1);
+  const groups = {};
+  for (const h of planned()) {
+    let k = null;
+    if (h.status === 'ready' && h.startOn && h.startOn > todayIso()) k = season(fromISO(h.startOn), off()).stage;
+    else if (!levelFor(h, s.stage)) k = later.find((x) => levelFor(h, x));
+    if (k && k !== s.stage) (groups[k] = groups[k] || []).push(h.title);
+  }
+  const rows = STAGE_ORDER.filter((k) => groups[k]).map((k) => `<button class="coming-row" data-action="peek" data-k="${k}">
+    <span><span class="muted">Starts in ${STAGE_NAME[k]}:</span> ${esc(groups[k].join(', '))}</span><span class="muted">›</span></button>`);
+  return rows.length ? `<div class="coming-up"><div class="label">Coming up</div>${rows.join('')}</div>` : '';
+}
+
+function peekView(k) {
+  const now = today();
+  const s = season(now, off());
+  const r = s.range;
+  const spans = { rajab: [r.rajab, r.shaban], shaban: [r.shaban, r.ramadan], ramadan: [r.ramadan, r.shawwal], keep: [r.shawwal, addDays(r.end, 1)] };
+  const [a, b] = spans[k];
+  const md = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const cur = s.stage;
+  const isPast = STAGE_ORDER.indexOf(k) < STAGE_ORDER.indexOf(cur);
+  const ahead = STAGE_ORDER.indexOf(k) > STAGE_ORDER.indexOf(cur);
+  const list = planned();
+  const on = list.filter((h) => levelFor(h, k));
+  const resting = list.filter((h) => !levelFor(h, k));
+  const levelText = (h) => {
+    const now = levelFor(h, cur);
+    const then = levelFor(h, k);
+    const show = (l) => (plainLevel(l) ? 'Every day' : l);
+    if (ahead && !now) return `<span class="tag">New this month</span> ${esc(show(then))}`;
+    if (ahead && now !== then) return `<span class="muted">${esc(show(now))} →</span> <b>${esc(show(then))}</b>`;
+    return esc(show(then));
+  };
+  const sections = state.areas.map((ar) => {
+    const hs = on.filter((h) => h.areaId === ar.id);
+    if (!hs.length) return '';
+    return `<section class="section"><h2 class="h2">${esc(ar.name)}</h2>
+      ${hs.map((h) => `<div class="row peek-row"><span><b>${esc(h.title)}</b><br><small class="peek-level">${levelText(h)}</small></span>
+        <small class="muted">${h.status === 'paused' ? 'Paused' : h.freq?.type && h.freq.type !== 'daily' ? esc(freqLabel(h.freq)) : ''}</small></div>`).join('')}
+    </section>`;
+  }).join('');
+  return `<div class="peek">
+    <div class="peek-head">
+      <div><div class="label">${isPast ? 'What you planned for' : k === cur ? 'This month' : 'Planned for'}</div>
+        <h2 class="peek-title">${STAGE_NAME[k]}</h2><div class="muted peek-dates">${md(a)} – ${md(addDays(b, -1))}</div></div>
+      <button class="btn" data-action="peekClose">← Today</button>
+    </div>
+    ${sections || `<p class="muted">Nothing planned for ${STAGE_NAME[k]} yet.</p>`}
+    ${resting.length ? `<p class="muted fine peek-rest">Resting in ${STAGE_NAME[k]}: ${esc(resting.map((h) => h.title).join(', '))}</p>` : ''}
+    <div class="row-actions"><button class="btn--text" data-action="go" data-sub="settings">Change habits or months</button></div>
+  </div>`;
 }
 
 // ---------- breaks ----------
@@ -705,6 +853,7 @@ function pausePanel() {
     <p class="muted">For your period, illness, travel or anything else. Paused days don’t count as missed, and your history is kept.</p>
     <div class="small-label">Why <span class="muted">(only you see this)</span></div>
     <div class="chips">${PAUSE_WHY.map(([k, l]) => `<button class="chip" data-action="pauseWhy" data-k="${k}" ${pressed(p.why === k)}>${l}</button>`).join('')}</div>
+    ${PAUSE_FIQH[p.why] ? `<button class="btn--text fiqh-link" data-action="fiqhOpen" data-k="${PAUSE_FIQH[p.why]}">What the scholars say about fasting ${{ period: 'during a period', ill: 'when ill', travel: 'while travelling' }[PAUSE_FIQH[p.why]]} ›</button>` : ''}
     <div class="small-label">Which habits</div>
     <div class="check-list">${active.map((h) => `<button class="check-row compact" data-action="pausePick" data-id="${h.id}" ${pressed(p.ids.has(h.id))}><span><b>${esc(h.title)}</b><small>${esc(areaName(h.areaId))}${startStage(h) !== season(today(), off()).stage && BUILD_STAGES.indexOf(startStage(h)) > BUILD_STAGES.indexOf(season(today(), off()).stage) ? ` · starts in ${MONTH_NAMES[startStage(h)]}` : ''}</small></span><span class="box"></span></button>`).join('')}</div>
     <div class="small-label">For how long</div>
@@ -1271,7 +1420,9 @@ function habitEditor() {
 // Each verse here has hadith linked to it by Quran Foundation.
 const GIVE_VERSES = ['2:261', '2:274', '3:92', '2:3', '57:7', '64:16', '76:8', '2:177', '2:272', '2:273', '63:10', '59:9', '47:38'];
 const SERVE_VERSES = ['5:2', '99:7', '3:104', '4:114', '107:7', '76:8'];
-const SURAHS = { 2: 'Al-Baqarah', 3: 'Āl ʿImrān', 4: 'An-Nisāʾ', 5: 'Al-Māʾidah', 47: 'Muḥammad', 57: 'Al-Ḥadīd', 59: 'Al-Ḥashr', 63: 'Al-Munāfiqūn', 64: 'At-Taghābun', 76: 'Al-Insān', 99: 'Az-Zalzalah', 107: 'Al-Māʿūn' };
+// For Today: fasting, the Quran, remembrance and staying steady.
+const TODAY_VERSES = ['2:183', '2:186', '13:28', '94:6', '29:69', '41:30', '11:112', '2:152', '39:53', '20:114', '3:200', '2:45', '33:41'];
+const SURAHS = { 2: 'Al-Baqarah', 3: 'Āl ʿImrān', 4: 'An-Nisāʾ', 5: 'Al-Māʾidah', 11: 'Hūd', 13: 'Ar-Raʿd', 20: 'Ṭā Hā', 29: 'Al-ʿAnkabūt', 33: 'Al-Aḥzāb', 39: 'Az-Zumar', 41: 'Fuṣṣilat', 17: 'Al-Isrāʾ', 47: 'Muḥammad', 87: 'Al-Aʿlā', 94: 'Ash-Sharḥ', 97: 'Al-Qadr', 57: 'Al-Ḥadīd', 59: 'Al-Ḥashr', 63: 'Al-Munāfiqūn', 64: 'At-Taghābun', 76: 'Al-Insān', 99: 'Az-Zalzalah', 107: 'Al-Māʿūn' };
 const CURRENCIES = ['USD', 'CAD', 'GBP', 'EUR', 'AUD', 'NZD', 'ZAR', 'AED', 'SAR', 'QAR', 'KWD', 'MYR', 'IDR', 'PKR', 'INR', 'BDT', 'TRY', 'EGP', 'NGN', 'KES'];
 const CAUSE_CATS = [['', 'All'], ['food-water', 'Food and water'], ['mosque-community', 'Masjid and community'], ['orphans', 'Orphans'],
   ['education', 'Education'], ['health', 'Health'], ['refugee', 'Refugees'], ['emergency-relief', 'Emergencies'], ['women', 'Women']];
@@ -1296,11 +1447,11 @@ function fetchRemote(kind, key) {
       } else remote.hadith[key] = j.items || [];
     })
     .catch(() => { if (kind === 'hadith') remote.hadith[key] = 'error'; })
-    .finally(() => { if (ui.tab === 'give') rerender(); });
+    .finally(() => { if (ui.tab === 'give' || ui.tab === 'today') rerender(); });
 }
 
 const dayNumber = () => Math.floor(Date.parse(todayIso()) / 864e5);
-function verseCard(list) {
+function verseCard(list, withHadith = true) {
   const key = list[(dayNumber() + (ui.verseShift || 0)) % list.length];
   const v = remote.verses[key];
   if (!v) { fetchRemote('verse', key); return '<figure class="verse loading" aria-hidden="true"><p class="muted">…</p></figure>'; }
@@ -1312,10 +1463,10 @@ function verseCard(list) {
     <blockquote class="verse-en">${esc(v.english)}</blockquote>
     <figcaption>${esc(surah)} ${esc(key)} · ${esc(v.translation)} · <a href="${esc(v.link)}" target="_blank" rel="noopener">Quran.com ↗</a></figcaption>
     <div class="row-actions verse-actions">
-      <button class="btn--text muted" data-action="hadith" data-key="${esc(key)}">${open ? 'Hide hadith' : 'Hadith on this verse'}</button>
+      ${withHadith ? `<button class="btn--text muted" data-action="hadith" data-key="${esc(key)}">${open ? 'Hide hadith' : 'Hadith on this verse'}</button>` : '<span></span>'}
       <button class="btn--text muted" data-action="verseNext">Another verse →</button>
     </div>
-    ${open ? `<div class="hadith-list">${h === undefined ? '<p class="muted">Loading…</p>'
+    ${open && withHadith ? `<div class="hadith-list">${h === undefined ? '<p class="muted">Loading…</p>'
       : h === 'error' || !h.length ? '<p class="muted">No hadith linked to this verse yet.</p>'
       : h.map((x) => `<div class="hadith"><p>${esc(x.text)}</p><small class="muted">${esc(x.source)}${x.grade ? ` · ${esc(x.grade)}` : ''}</small></div>`).join('')}
       <small class="muted">Hadith references from Quran Foundation.</small></div>` : ''}
@@ -1529,7 +1680,7 @@ function nav() {
 
 const SUBS = {
   week: () => dashWeek(), month: () => dashMonth(), grow: () => dashSeason(),
-  recaps: viewRecaps, prepare: viewPrepare, measure: viewMeasure, settings: viewSettings, feedback: viewFeedback,
+  recaps: viewRecaps, prepare: viewPrepare, measure: viewMeasure, settings: viewSettings, feedback: viewFeedback, fiqh: viewFiqh,
 };
 const SUB_TITLES = { week: 'This week', month: 'This month', grow: 'How it’s growing' };
 
@@ -1570,6 +1721,7 @@ function viewSeason() {
     </section>
     <section class="section hub">
       ${s.phase === 'ramadan' || s.phase === 'shawwal' ? hubRow('prepare', 'Ramadan plans', 'Intention, duas, your Ramadan day') : hubRow('prepare', 'Getting ready', readyNote)}
+      ${hubRow('fiqh', 'Fiqh of Ramadan', 'Verses, hadith and the classical books on fasting')}
       ${hubRow('measure', 'Measurements', state.measures.length ? `${plural(state.measures.length, 'number')} you’re tracking` : 'Track a number, like pages memorized')}
       ${hubRow('settings', 'Settings', 'Habits, life areas, your data')}
       ${hubRow('feedback', 'Send feedback', 'An idea, a problem, or something you like')}
@@ -1618,12 +1770,12 @@ function switchMode(kind) {
 }
 
 const actions = {
-  tab(el) { Object.assign(ui, { tab: el.dataset.tab, sub: el.dataset.sub || null, shift: 0, edit: null, armed: null, mMenu: null, pause: null, intentEdit: false }); rerender(true); },
+  tab(el) { Object.assign(ui, { tab: el.dataset.tab, sub: el.dataset.sub || null, shift: 0, peek: null, edit: null, armed: null, mMenu: null, pause: null, intentEdit: false }); rerender(true); },
   // Opens a page inside My season. From a journey card it also marks the card as seen.
   go(el) {
     const { sub, key, days, recap, rshift, scroll } = el.dataset;
     if (key) markSeen(key, days);
-    Object.assign(ui, { tab: 'season', sub, shift: 0, edit: null, armed: null, mMenu: null });
+    Object.assign(ui, { tab: 'season', sub, shift: 0, peek: null, edit: null, armed: null, mMenu: null });
     if (recap) Object.assign(ui, { recap, rshift: Number(rshift) || 0 });
     rerender(true);
     if (scroll) document.getElementById(scroll)?.scrollIntoView({ block: 'start' });
@@ -1643,6 +1795,18 @@ const actions = {
   recap(el) { ui.recap = el.dataset.k; ui.rshift = 0; rerender(); },
   rshift(el) { ui.rshift += Number(el.dataset.d); rerender(); },
 
+  fiqhTopic(el) { ui.fiqh.topic = el.dataset.k; rerender(); },
+  fiqhFrom(el) { ui.fiqh.from = el.dataset.k; rerender(); },
+  fiqhRetry() { delete fiqhFound[`${ui.fiqh.topic}:${ui.fiqh.from}`]; rerender(); },
+  fiqhOpen(el) { ui.fiqh = { topic: el.dataset.k, from: 'fiqh' }; ui.pause = null; Object.assign(ui, { tab: 'season', sub: 'fiqh', peek: null }); rerender(true); },
+  peek(el) {
+    const k = el.dataset.k;
+    // Tapping the month that's already open goes back to today.
+    ui.peek = ui.peek === k ? null : k;
+    ui.shift = 0;
+    rerender(true);
+  },
+  peekClose() { ui.peek = null; rerender(true); },
   giveTab(el) { ui.giveTab = el.dataset.k; ui.hadithOpen = null; rerender(true); },
   hadith(el) {
     const k = el.dataset.key;

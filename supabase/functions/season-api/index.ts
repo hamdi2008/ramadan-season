@@ -5,6 +5,8 @@
 // GET ?kind=causes&q=&cat=&zakat=1&near=lat,lng,km&sort=&offset=
 // GET ?kind=verse&key=2:261
 // GET ?kind=hadith&key=2:261
+// GET ?kind=fiqhEn&topic=travel   (Quran Foundation: the verses and hadith on a topic, in published English)
+// GET ?kind=fiqh&topic=travel&from=fiqh|hadith   (Qaf: classical books, only these set topics)
 
 const ORIGINS = ['https://hamdi2008.github.io', 'http://localhost:5173', 'http://127.0.0.1:5173'];
 const CATEGORIES = ['food-water', 'mosque-community', 'education', 'women', 'orphans', 'refugee',
@@ -153,6 +155,97 @@ async function hadith(key: string) {
   });
 }
 
+// ---- Qaf: the fiqh of Ramadan, from classical books ----
+// Only these set topics can be asked for, so visitors can't use up the weekly search allowance.
+// Results don't change, so each is kept for a week.
+const FIQH_GENRES = ['general-fiqh', 'hanafi-fiqh', 'maliki-fiqh', 'shafii-fiqh', 'hanbali-fiqh', 'fiqh-issues'];
+const HADITH_GENRES = ['hadith-collections', 'hadith-commentary'];
+// Each topic: [words for books of fiqh, opening words of the well-known hadith on it].
+// Short wording finds the right chapter far better than a long question.
+const TOPICS: Record<string, [string, string]> = {
+  intention: ['نية الصوم من الليل', 'من لم يجمع الصيام قبل الفجر فلا صيام له'],
+  suhoor: ['السحور', 'تسحروا فإن في السحور بركة'],
+  iftar: ['تعجيل الفطر', 'لا يزال الناس بخير ما عجلوا الفطر'],
+  breaks: ['مفسدات الصوم', 'من ذرعه القيء وهو صائم فليس عليه قضاء'],
+  forgot: ['من أكل ناسيا وهو صائم', 'من نسي وهو صائم فأكل أو شرب فليتم صومه'],
+  travel: ['الفطر في السفر', 'الصيام في السفر'],
+  ill: ['المريض والشيخ الكبير في الصوم', 'وعلى الذين يطيقونه فدية طعام مسكين'],
+  period: ['صوم الحائض والنفساء', 'كنا نؤمر بقضاء الصوم ولا نؤمر بقضاء الصلاة'],
+  makeup: ['قضاء رمضان', 'كان يكون علي الصوم من رمضان فما أستطيع أن أقضي إلا في شعبان'],
+  taraweeh: ['صلاة التراويح', 'من قام رمضان إيمانا واحتسابا'],
+  itikaf: ['الاعتكاف', 'كان يعتكف العشر الأواخر من رمضان'],
+  qadr: ['ليلة القدر', 'تحروا ليلة القدر في العشر الأواخر'],
+  fitr: ['زكاة الفطر', 'فرض رسول الله زكاة الفطر صاعا من تمر'],
+};
+
+async function fiqh(topic: string, from: string) {
+  const query = TOPICS[topic][from === 'hadith' ? 1 : 0];
+  return cached(`f:${topic}:${from}`, 7 * 24 * 3600_000, async () => {
+    const r = await fetch('https://api.qaf.ai/v1/search', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + env('QAF_API_KEY'), 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ query, filters: { genres: from === 'hadith' ? HADITH_GENRES : FIQH_GENRES }, limit: 4 }),
+    });
+    if (!r.ok) throw new Error('qaf ' + r.status);
+    const j: any = await r.json();
+    return {
+      topic, from,
+      items: (j.results ?? []).map((x: any) => {
+        const text = String(x.text ?? '').trim();
+        return {
+          // A long passage is cut, and the cut is marked; the full text is a tap away on Qaf.
+          text: text.length > 900 ? text.slice(0, 900).replace(/\s+\S*$/, '') + ' …' : text,
+          cut: text.length > 900,
+          title: x.title, url: x.url, turath: x.turathUrl,
+          book: x.book?.title, bookAr: x.book?.titleArabic, author: x.author?.name,
+        };
+      }),
+    };
+  });
+}
+
+// ---- the same topics in English: Quran verses (Saheeh International) and hadith (Sunnah.com English) ----
+// Hadith are picked by their Sunnah.com number (URN), so each topic shows the right ones.
+const TOPICS_EN: Record<string, { verses: string[]; urns: number[] }> = {
+  intention: { verses: ['2:183'], urns: [370, 17890] },        // Bukhari 38, 1903
+  suhoor: { verses: ['2:187'], urns: [18080, 5980] },          // Bukhari 1923, 621
+  iftar: { verses: ['2:187'], urns: [18400] },                 // Bukhari 1957
+  breaks: { verses: ['2:187'], urns: [17900, 17890] },         // Bukhari 1904, 1903
+  forgot: { verses: ['2:286'], urns: [18161] },                // Bukhari 1933
+  travel: { verses: ['2:184'], urns: [18280, 224720] },        // Bukhari 1945, Muslim 1114a
+  ill: { verses: ['2:184'], urns: [41870] },                   // Bukhari 4505
+  period: { verses: ['2:185'], urns: [18340, 18330] },         // Bukhari 1951, 1950
+  makeup: { verses: ['2:185'], urns: [18330] },                // Bukhari 1950
+  taraweeh: { verses: ['17:79'], urns: [18891, 10640] },       // Bukhari 2009, 1129
+  itikaf: { verses: ['2:187'], urns: [19050] },                // Bukhari 2026
+  qadr: { verses: ['97:1', '97:3'], urns: [18960, 18930] },    // Bukhari 2017, 2014
+  fitr: { verses: ['87:14'], urns: [14180] },                  // Bukhari 1503
+};
+const COLLECTIONS: Record<string, string> = { bukhari: 'Sahih al-Bukhari', muslim: 'Sahih Muslim' };
+
+async function hadithByUrn(urn: number) {
+  return cached('u:' + urn, 7 * 24 * 3600_000, async () => {
+    const j: any = await quran(`/hadith_references/by_urn/${urn}?language=en`);
+    const en = (j.hadith ?? []).find((x: any) => x.lang === 'en') ?? j.hadith?.[0] ?? {};
+    const g = en.grades?.[0];
+    return {
+      source: `${COLLECTIONS[j.collection] ?? j.name ?? j.collection} ${j.hadithNumber}`,
+      link: `https://sunnah.com/${encodeURIComponent(j.collection)}:${encodeURIComponent(String(j.hadithNumber).replace(/\s+/g, ''))}`,
+      text: clean(en.body ?? ''),
+      grade: g?.grade ? g.grade + (g.graded_by ? ` (${g.graded_by})` : '') : null,
+    };
+  });
+}
+
+async function fiqhEn(topic: string) {
+  const t = TOPICS_EN[topic];
+  const [verses, hadith] = await Promise.all([
+    Promise.all(t.verses.map((k) => verse(k))),
+    Promise.all(t.urns.map((u) => hadithByUrn(u).catch(() => null))),
+  ]);
+  return { topic, verses, hadith: hadith.filter((h: any) => h && h.text) };
+}
+
 // ---- server ----
 Deno.serve(async (req) => {
   const origin = req.headers.get('origin') ?? '';
@@ -176,6 +269,16 @@ Deno.serve(async (req) => {
       const key = verseKey(p.get('key'));
       if (!key) return send({ error: 'Bad verse key' }, 400);
       return send(kind === 'verse' ? await verse(key) : await hadith(key));
+    }
+    if (kind === 'fiqhEn') {
+      const topic = p.get('topic') ?? '';
+      if (!TOPICS_EN[topic]) return send({ error: 'Unknown topic' }, 400);
+      return send(await fiqhEn(topic));
+    }
+    if (kind === 'fiqh') {
+      const topic = p.get('topic') ?? '';
+      if (!TOPICS[topic]) return send({ error: 'Unknown topic' }, 400);
+      return send(await fiqh(topic, p.get('from') === 'hadith' ? 'hadith' : 'fiqh'));
     }
     return send({ error: 'Unknown kind' }, 400);
   } catch (e) {
